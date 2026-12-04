@@ -91,7 +91,7 @@ class StockMinimumsPage extends Page implements HasTable
         }
 
         try {
-            $this->report = $api->request('GET', "stores/{$this->store}/stock-minimums", array_filter([
+            $this->report = $api->request('GET', "stores/{$this->store}/inventory/minimums", array_filter([
                 'low_only' => $this->low_only ? '1' : null,
             ]))->json();
         } catch (\Throwable) {
@@ -121,7 +121,7 @@ class StockMinimumsPage extends Page implements HasTable
                         'detail' => 'Utuh '.($r['usable_pieces'] ?? 0).' · Terbuka '.($r['opened_pieces'] ?? 0).' · Siap '.($r['ready_pieces'] ?? 0),
                         'minimum_pieces' => $min,
                         'minimum_label' => $min === null ? 'Nonaktif' : $min.' biji',
-                        'version' => (int) ($r['version'] ?? 1),
+                        'version' => (int) ($r['version'] ?? 0),
                         'status_label' => $isLow ? 'Stok Rendah (-'.($r['shortfall_pieces'] ?? 0).')' : ($min !== null ? 'Aman' : 'Belum Diatur'),
                         'status_color' => $isLow ? 'danger' : ($min !== null ? 'success' : 'gray'),
                     ];
@@ -156,7 +156,7 @@ class StockMinimumsPage extends Page implements HasTable
                     ->action(function (array $record, array $data): void {
                         try {
                             $min = ($data['minimum_pieces'] === '' || $data['minimum_pieces'] === null) ? null : (int) $data['minimum_pieces'];
-                            app(Backend::class)->request('PUT', "stores/{$this->store}/stock-minimums/{$record['product_id']}", [
+                            app(Backend::class)->request('POST', "stores/{$this->store}/inventory/minimums/{$record['product_id']}", [
                                 'operation_id' => (string) Str::uuid(),
                                 'version' => $record['version'],
                                 'minimum_pieces' => $min,

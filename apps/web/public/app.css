@@ -414,7 +414,7 @@ summary::marker { color: var(--yellow-600) }
 .auth-brand .badge { align-self: flex-start; background: rgba(255, 255, 255, .16); border-color: rgba(255, 217, 61, .55); color: var(--yellow-200) }
 .auth-brand h2 { color: #fff; font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 850; line-height: 1.1 }
 .auth-brand p { color: rgba(255, 245, 240, .88) }
-.auth-shell .auth-card { margin: 0; border: 0; border-radius: 0; box-shadow: none; border-top: 0; padding: 44px 40px; display: flex; flex-direction: column; justify-content: center }
+.auth-shell .auth-card { max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; border-top: 0; padding: 44px 40px; display: flex; flex-direction: column; justify-content: center }
 .auth-shell .auth-card .button { width: 100%; margin-top: 8px }
 .auth-card { max-width: 520px; margin: 40px auto }
 .auth-card h1 { font-size: 2rem }

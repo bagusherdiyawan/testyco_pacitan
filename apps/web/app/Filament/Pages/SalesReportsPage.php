@@ -115,7 +115,8 @@ class SalesReportsPage extends Page implements HasTable
 
         $ids = array_column($this->organizations, 'id');
         if (! $this->organization || ! in_array($this->organization, $ids, true)) {
-            $this->organization = (string) ($this->organizations[0]['id'] ?? '');
+            $center = collect($this->organizations)->first(fn ($o) => ($o['type'] ?? null) === 'center' && ($o['active'] ?? false));
+            $this->organization = (string) ($center['id'] ?? $this->organizations[0]['id'] ?? '');
         }
         if ($this->organization === '') {
             return;

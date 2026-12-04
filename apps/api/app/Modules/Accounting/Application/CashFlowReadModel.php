@@ -130,11 +130,12 @@ final class CashFlowReadModel
         }
 
         // 5. Outflows: POS Refunds
-        $posRefunds = (int) DB::table('sale_refunds')
-            ->where('organization_id', $org)
-            ->where('created_at', '>=', $fromUtc)
-            ->where('created_at', '<', $toUtc)
-            ->sum('amount');
+        $posRefunds = (int) DB::table('sale_refunds as r')
+            ->join('sales as s', 's.id', '=', 'r.sale_id')
+            ->where('s.organization_id', $org)
+            ->where('r.refunded_at', '>=', $fromUtc)
+            ->where('r.refunded_at', '<', $toUtc)
+            ->sum('r.amount');
 
         $totalIn = $posCash + $posNonCash + $retailFrozenCash + $retailFrozenBank + $purchaseRefundIn;
         $totalPurchaseOut = array_sum($purchaseOut);

@@ -8,6 +8,7 @@ use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Sales\Application\PendingIntents;
 use App\Modules\Sales\Presentation\OfflineController;
 use App\Modules\Sales\Presentation\PosController;
+use App\Modules\Sales\Presentation\PreorderController;
 use App\Modules\Sales\Presentation\RefundController;
 use App\Modules\Shifts\Application\ShiftBlockers;
 use App\Modules\Shifts\ShiftsServiceProvider;
@@ -48,6 +49,15 @@ final class SalesServiceProvider extends ServiceProvider
             Route::post('sales/{sale}/refunds', [RefundController::class, 'refund']);
             Route::get('sales/{sale}', [$c, 'receipt']);
             Route::get('stores/{store}/sales/summary', [$c, 'summary']);
+            $po = PreorderController::class;
+            Route::get('organizations/{organization}/preorders', [$po, 'index']);
+            Route::post('organizations/{organization}/preorders', [$po, 'create']);
+            Route::post('organizations/{organization}/preorders/{preorder}/payments', [$po, 'pay']);
+            Route::post('organizations/{organization}/preorders/{preorder}/status', [$po, 'status']);
+            Route::get('organizations/{organization}/modifiers', [$po, 'modifiers']);
+            Route::post('organizations/{organization}/modifiers', [$po, 'saveModifier']);
+            Route::post('organizations/{organization}/products/{product}/channel-prices', [$po, 'setChannelPrices']);
+            Route::post('organizations/{organization}/products/{product}/mix-match', [$po, 'setMixMatch']);
         });
     }
 }

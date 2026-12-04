@@ -3,6 +3,7 @@
 namespace App\Modules\Materials\Application;
 
 use App\Models\User;
+use App\Modules\Manufacturing\Application\ApprovalPolicyService;
 use App\Modules\Manufacturing\Application\ErpAccess;
 use App\Modules\Materials\Domain\Quantity;
 use App\Modules\Materials\Infrastructure\MaterialCount;
@@ -51,6 +52,7 @@ final class MaterialControl
         abort_unless($c->version === $v['version'] && $c->status === 'pending', 409);
         abort_if($c->created_by === $u->id, 403, 'Opname wajib ditinjau pengelola lain.');
         if ($v['decision'] === 'approve') {
+            app(ApprovalPolicyService::class)->assertWithinLimit($u, $org, 'adjustment', (int) $c->adjustment_value);
             $lot = MaterialLot::where('organization_id', $org)->lockForUpdate()->findOrFail($c->material_lot_id);
             abort_unless($lot->stock_revision === $c->stock_revision, 409, 'Stok berubah; hitung ulang.');
             $delta = $c->counted_quantity - $lot->{$c->bucket.'_quantity'};

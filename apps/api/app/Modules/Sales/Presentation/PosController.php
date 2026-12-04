@@ -64,12 +64,12 @@ final class PosController
 
     private function lineRules(): array
     {
-        return ['lines' => 'required|array|min:1|max:100', 'lines.*.product_id' => 'required|ulid|distinct', 'lines.*.unit' => 'required|in:piece,portion,pack', 'lines.*.quantity' => 'required|integer|min:1|max:10000', 'lines.*.allocations' => 'required|array|min:1|max:100', 'lines.*.allocations.*.batch_id' => 'required|ulid', 'lines.*.allocations.*.bucket' => 'required|in:usable,opened,ready', 'lines.*.allocations.*.component_product_id' => 'nullable|ulid', 'lines.*.allocations.*.quantity' => 'required|integer|min:1|max:10000'];
+        return ['lines' => 'required|array|min:1|max:100', 'lines.*.product_id' => 'required|ulid|distinct', 'lines.*.unit' => 'required|in:piece,portion,pack', 'lines.*.quantity' => 'required|integer|min:1|max:10000', 'lines.*.modifier_ids' => 'sometimes|array|max:20', 'lines.*.modifier_ids.*' => 'required|ulid', 'lines.*.item_note' => 'sometimes|nullable|string|max:255', 'lines.*.allocations' => 'required|array|min:1|max:100', 'lines.*.allocations.*.batch_id' => 'required|ulid', 'lines.*.allocations.*.bucket' => 'required|in:usable,opened,ready', 'lines.*.allocations.*.component_product_id' => 'nullable|ulid', 'lines.*.allocations.*.quantity' => 'required|integer|min:1|max:10000'];
     }
 
     public function create(Request $r, string $store): mixed
     {
-        $v = $r->validate(['operation_id' => 'required|uuid', 'shift_id' => 'required|ulid', 'voucher_code' => 'nullable|string|max:60', 'service_type' => 'nullable|in:dine_in,takeaway', ...$this->lineRules()]);
+        $v = $r->validate(['operation_id' => 'required|uuid', 'shift_id' => 'required|ulid', 'voucher_code' => 'nullable|string|max:60', 'service_type' => 'nullable|in:dine_in,takeaway', 'channel' => 'sometimes|in:direct,gofood,grabfood,shopeefood', 'platform_commission_bps' => 'sometimes|integer|min:0|max:5000', ...$this->lineRules()]);
 
         return $this->run(fn () => response()->json(['data' => $this->checkout->create($r->user(), $store, $v)], 201));
     }
@@ -86,7 +86,19 @@ final class PosController
 
     public function pay(Request $r, string $intent): mixed
     {
-        $v = $r->validate(['operation_id' => 'required|uuid', 'payment_method' => 'required|in:cash,bank_transfer,qris_manual', 'cash_received' => 'required_if:payment_method,cash|nullable|integer|min:0|max:1000000000000', 'payment_reference' => 'required_unless:payment_method,cash|nullable|string|max:160', 'verified' => 'required_unless:payment_method,cash|boolean', 'verified_amount' => 'required_unless:payment_method,cash|nullable|integer|min:0|max:1000000000000']);
+        $v = $r->validate([
+            'operation_id' => 'required|uuid',
+            'payment_method' => 'required|in:cash,bank_transfer,qris_manual,split',
+            'cash_received' => 'required_if:payment_method,cash|nullable|integer|min:0|max:1000000000000',
+            'payment_reference' => 'required_if:payment_method,bank_transfer,qris_manual|nullable|string|max:160',
+            'verified' => 'required_if:payment_method,bank_transfer,qris_manual|boolean',
+            'verified_amount' => 'required_if:payment_method,bank_transfer,qris_manual|nullable|integer|min:0|max:1000000000000',
+            'payments' => 'required_if:payment_method,split|array|min:2|max:4',
+            'payments.*.method' => 'required_with:payments|in:cash,bank_transfer,qris_manual',
+            'payments.*.amount' => 'required_with:payments|integer|min:1|max:1000000000000',
+            'payments.*.reference' => 'nullable|string|max:160',
+            'payments.*.verified' => 'sometimes|boolean',
+        ]);
 
         return $this->run(fn () => ['data' => $this->checkout->pay($r->user(), $intent, $v)]);
     }

@@ -38,7 +38,7 @@ final class AuthController
         $r->session()->regenerateToken();
         $r->session()->put(['api_token' => $response->json('token'), 'api_user' => $response->json('user'), 'api_expires_at' => time() + (int) $response->json('expires_in')]);
 
-        return redirect('/app');
+        return redirect('/dashboard');
     }
 
     public function passwordForm(): mixed

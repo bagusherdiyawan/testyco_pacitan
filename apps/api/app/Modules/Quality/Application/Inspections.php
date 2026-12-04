@@ -75,6 +75,17 @@ final class Inspections
             abort_unless($batch->stock_revision === $v['stock_revision'] && $batch->quarantined_quantity >= $p->good_quantity, 409, 'Stok karantina hasil berubah.');
             $value = $v['decision'] === 'release' ? 0 : $this->materials->value($batch, $p->good_quantity);
             $this->materials->apply($batch, $u->id, ['quarantined' => -$p->good_quantity, ($v['decision'] === 'release' ? 'usable' : 'waste') => $p->good_quantity], -$value, 'production_quality', $p->id, $v['note']);
+        } elseif (is_array($p->outputs) && count($p->outputs) > 0) {
+            foreach ($p->outputs as $idx => $out) {
+                $batch = InventoryBatch::where('organization_id', $org)->where('store_id', $p->store_id)->lockForUpdate()->findOrFail($out['batch_id']);
+                $pieces = (int) $out['pieces'];
+                if ($idx === 0) {
+                    abort_unless($batch->stock_revision === $v['stock_revision'], 409, 'Stok karantina hasil berubah.');
+                }
+                abort_unless($batch->quarantined_pieces >= $pieces, 409, 'Stok karantina hasil berubah.');
+                $sourceId = $idx === 0 ? $p->id : $p->id.':'.$idx;
+                $this->stock->apply($batch, $u->id, ['quarantined' => -$pieces, ($v['decision'] === 'release' ? 'usable' : 'waste') => $pieces], 'production_quality', $sourceId, $v['note']);
+            }
         } else {
             $batch = InventoryBatch::where('organization_id', $org)->where('store_id', $p->store_id)->lockForUpdate()->findOrFail($p->output_batch_id);
             $pieces = $p->good_packs * $p->recipe_snapshot['product_snapshot']['pack_size'];

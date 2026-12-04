@@ -5,6 +5,7 @@ class StockControlContext {
     required this.name,
     required this.active,
     required this.canProcess,
+    this.canRepack = false,
     required this.canPropose,
     required this.canReview,
   });
@@ -13,11 +14,12 @@ class StockControlContext {
         name: j['store_name'] as String,
         active: j['active'] as bool,
         canProcess: j['can_process'] as bool,
+        canRepack: j['can_repack'] as bool? ?? false,
         canPropose: j['can_propose'] as bool,
         canReview: j['can_review'] as bool,
       );
   final String name;
-  final bool active, canProcess, canPropose, canReview;
+  final bool active, canProcess, canRepack, canPropose, canReview;
 }
 
 class StockCount {

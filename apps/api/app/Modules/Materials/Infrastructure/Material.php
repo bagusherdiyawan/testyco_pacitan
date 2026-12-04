@@ -15,6 +15,6 @@ final class Material extends Model
 
     protected function casts(): array
     {
-        return ['active' => 'boolean', 'fefo_required' => 'boolean', 'expiry_required' => 'boolean', 'minimum_quantity' => 'integer', 'version' => 'integer'];
+        return ['active' => 'boolean', 'fefo_required' => 'boolean', 'expiry_required' => 'boolean', 'qc_required' => 'boolean', 'minimum_quantity' => 'integer', 'purchase_conversion' => 'integer', 'version' => 'integer'];
     }
 }

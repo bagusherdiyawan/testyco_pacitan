@@ -15,6 +15,6 @@ final class Production extends Model
 
     protected function casts(): array
     {
-        return ['recipe_snapshot' => 'array', 'allocations' => 'array', 'costs' => 'array', 'version' => 'integer', 'runs' => 'integer', 'good_quantity' => 'integer', 'failed_quantity' => 'integer', 'good_packs' => 'integer', 'failed_pieces' => 'integer', 'produced_on' => 'date:Y-m-d', 'expires_on' => 'date:Y-m-d'];
+        return ['recipe_snapshot' => 'array', 'allocations' => 'array', 'costs' => 'array', 'outputs' => 'array', 'version' => 'integer', 'runs' => 'integer', 'good_quantity' => 'integer', 'failed_quantity' => 'integer', 'good_packs' => 'integer', 'failed_pieces' => 'integer', 'produced_on' => 'date:Y-m-d', 'expires_on' => 'date:Y-m-d'];
     }
 }

@@ -12,7 +12,32 @@ final class PosAccounting
     {
         app(ConsignorCosting::class)->sale($s);
         $allocations = DB::table('sale_allocations')->join('sale_lines', 'sale_lines.id', '=', 'sale_allocations.sale_line_id')->where('sale_lines.sale_id', $s->id)->select('sale_allocations.*')->get();
-        $terms = [[$s->payment_method === 'cash' ? 'cash' : 'bank', 'sales', $s->total_amount], ['discount', 'sales', $s->discount_amount]];
+        $commission = (int) ($s->platform_commission_amount ?? 0);
+        if ($s->payment_method === 'split' && is_array($s->payments)) {
+            $nonCash = 0;
+            foreach ($s->payments as $leg) {
+                if (($leg['method'] ?? '') !== 'cash') {
+                    $nonCash += (int) ($leg['amount'] ?? 0);
+                }
+            }
+            $cashApplied = max(0, $s->total_amount - $nonCash);
+            $terms = [];
+            if ($cashApplied > 0) {
+                $terms[] = ['cash', 'sales', $cashApplied];
+            }
+            if ($nonCash > 0) {
+                $terms[] = ['bank', 'sales', max(0, $nonCash - $commission)];
+            }
+            if ($commission > 0) {
+                $terms[] = ['discount', 'sales', $commission];
+            }
+            if ($s->discount_amount > 0) {
+                $terms[] = ['discount', 'sales', $s->discount_amount];
+            }
+        } else {
+            $tender = $s->payment_method === 'cash' ? 'cash' : 'bank';
+            $terms = [[$tender, 'sales', max(0, $s->total_amount - $commission)], ['discount', 'sales', $s->discount_amount + $commission]];
+        }
         $reason = null;
         foreach ($allocations as $a) {
             $cost = DB::table('inventory_cost_entries')->where('organization_id', $s->organization_id)->where('source_type', 'pos_sale')->where('source_id', $a->id)->first();

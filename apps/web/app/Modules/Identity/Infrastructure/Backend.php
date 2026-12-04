@@ -32,6 +32,11 @@ final class Backend
         return new LengthAwarePaginator($result['data'], $result['total'] ?? count($result['data']), $result['per_page'] ?? max(1, count($result['data'])), $result['current_page'] ?? $page, ['path' => url()->current(), 'pageName' => $parameter, 'query' => request()->query()]);
     }
 
+    public function raw(string $method, string $path, array $data = []): Response
+    {
+        return Http::timeout(8)->acceptJson()->withToken(session('api_token', ''))->send($method, rtrim(config('backend.url'), '/').'/api/v1/'.$path, $method === 'GET' ? ['query' => $data] : ['json' => $data]);
+    }
+
     public function request(string $method, string $path, array $data = []): Response
     {
         try {

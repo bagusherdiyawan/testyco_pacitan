@@ -174,12 +174,15 @@ class AuditExportWebTest extends TestCase
     public function test_export_link_uses_applied_filters_and_ignores_page_browser_scope_and_old_input(): void
     {
         $payload = [...$this->payload([$this->row()]), 'current_page' => 2, 'per_page' => 50, 'total' => 51];
-        $this->fake(['*' => Http::response($payload)]);
-        $r = $this->withSession([...$this->auth(), '_old_input' => ['action' => 'old']])->get('/app/organizations/O1/audit?'.http_build_query(['from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'action' => 'product.updated', 'actor_id' => 7, 'page' => 2, 'scope' => 'all', 'token' => 'untrusted']));
-        $r->assertOk()->assertSee('Unduh CSV audit dengan filter aktif');
-        preg_match('/href="([^\"]*\/audit\/export\?[^\"]*)"/', $r->getContent(), $match);
+        $this->fake([
+            '*/organizations' => Http::response(['data' => [['id' => 'O1', 'name' => 'Org 1', 'type' => 'center', 'role' => 'owner', 'active' => true]]]),
+            '*' => Http::response($payload),
+        ]);
+        $r = $this->withSession([...$this->auth(), '_old_input' => ['action' => 'old']])->get('/audit?'.http_build_query(['organization' => 'O1', 'from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'action_filter' => 'product.updated', 'page' => 2, 'scope' => 'all', 'token' => 'untrusted']));
+        $r->assertOk()->assertSee('Unduh CSV Audit');
+        preg_match('/href="([^"]*\/audit\/export\?[^"]*)"/', $r->getContent(), $match);
         parse_str(parse_url(html_entity_decode($match[1]), PHP_URL_QUERY), $query);
-        $this->assertSame(['action' => 'product.updated', 'actor_id' => '7', 'from_day' => '2026-10-30', 'to_day' => '2026-10-31'], $query);
+        $this->assertSame(['from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'action' => 'product.updated'], $query);
         $r->assertDontSee('token=untrusted')->assertDontSee('action=old');
     }
 }

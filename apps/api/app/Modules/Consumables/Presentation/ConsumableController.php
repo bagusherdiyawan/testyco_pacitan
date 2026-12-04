@@ -17,7 +17,7 @@ final class ConsumableController
 
     public function createItem(Request $r, string $organization): mixed
     {
-        $v = $r->validate(['operation_id' => 'required|uuid', 'name' => 'required|string|max:120', 'unit' => 'required|string|max:30']);
+        $v = $r->validate(['operation_id' => 'required|uuid', 'name' => 'required|string|max:120', 'unit' => 'required|string|max:30', 'unit_cost' => 'sometimes|integer|min:0|max:1000000000']);
 
         return response()->json(['data' => $this->book->createItem($r->user(), $organization, $v)], 201);
     }
@@ -31,7 +31,7 @@ final class ConsumableController
 
     public function rule(Request $r, string $organization): mixed
     {
-        $v = $r->validate(['operation_id' => 'required|uuid', 'service_type' => 'required|in:'.implode(',', ConsumableBook::SERVICE_TYPES), 'consumable_item_id' => 'required|ulid', 'basis' => 'required|in:'.implode(',', ConsumableBook::BASES), 'quantity' => 'required|integer|min:0|max:1000']);
+        $v = $r->validate(['operation_id' => 'required|uuid', 'service_type' => 'required|in:'.implode(',', ConsumableBook::SERVICE_TYPES), 'consumable_item_id' => 'required|ulid', 'product_id' => 'sometimes|nullable|ulid', 'basis' => 'required|in:'.implode(',', ConsumableBook::BASES), 'quantity' => 'required|integer|min:0|max:1000']);
 
         return ['data' => $this->book->setRule($r->user(), $organization, $v)];
     }

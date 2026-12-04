@@ -17,6 +17,6 @@ final class SaleIntent extends Model
 
     protected function casts(): array
     {
-        return ['subtotal' => 'integer', 'discount_amount' => 'integer', 'voucher_snapshot' => 'array', 'items' => 'array', 'total_amount' => 'integer'];
+        return ['subtotal' => 'integer', 'discount_amount' => 'integer', 'modifiers_total' => 'integer', 'platform_commission_bps' => 'integer', 'platform_commission_amount' => 'integer', 'net_settlement_amount' => 'integer', 'voucher_snapshot' => 'array', 'items' => 'array', 'payments' => 'array', 'total_amount' => 'integer'];
     }
 }

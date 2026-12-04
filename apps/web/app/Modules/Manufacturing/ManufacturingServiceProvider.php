@@ -4,6 +4,7 @@ namespace App\Modules\Manufacturing;
 
 use App\Modules\Identity\Presentation\ApiSession;
 use App\Modules\Manufacturing\Presentation\ErpController;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -11,12 +12,17 @@ final class ManufacturingServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        Route::middleware(['web', ApiSession::class])->prefix('app/organizations/{organization}/erp')->group(function () {
-            Route::get('', [ErpController::class, 'index']);
-            Route::post('review', [ErpController::class, 'review']);
-            Route::post('confirm', [ErpController::class, 'confirm']);
-            Route::post('retry', [ErpController::class, 'retry']);
-            Route::post('edit', [ErpController::class, 'edit']);
+        Route::middleware(['web', ApiSession::class])->group(function () {
+            Route::get('/app/organizations/{organization}/erp', function (Request $r, string $organization) {
+                $section = (string) $r->query('section', 'materials');
+                $isProduction = in_array($section, ErpController::PRODUCTION_SECTIONS, true);
+                $target = $isProduction ? '/erp' : '/accounting';
+
+                return redirect($target.'?'.http_build_query(array_filter([
+                    'organization' => $organization,
+                    'section' => $section,
+                ])));
+            });
         });
     }
 }

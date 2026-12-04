@@ -27,4 +27,14 @@ final readonly class StockTransformation
 
         return new self($input, $actualOutput, $waste, ['opened' => -$input, 'ready' => $actualOutput, 'waste' => $waste]);
     }
+
+    public static function returnCooked(int $returnToBooth, int $waste): self
+    {
+        $total = $returnToBooth + $waste;
+        if ($returnToBooth < 0 || $waste < 0 || $total < 1) {
+            throw new DomainException('Isi minimal 1 biji sisa kukus untuk dikembalikan ke Stock Booth atau dicatat susut.');
+        }
+
+        return new self($total, $returnToBooth, $waste, ['ready' => -$total, 'opened' => $returnToBooth, 'waste' => $waste]);
+    }
 }

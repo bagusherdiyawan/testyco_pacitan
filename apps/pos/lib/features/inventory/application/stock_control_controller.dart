@@ -152,15 +152,55 @@ class StockControlController extends ChangeNotifier {
     required String quantity,
     required String output,
     required String reason,
+    String conditionStatus = 'chiller_ok',
   }) => _run(() async {
     final b = _batch();
-    if (context?.canProcess != true || b.condition != 'frozen') {
+    if (context?.canProcess != true) {
+      throw const ApiException('Akses tidak mengizinkan pengolahan stok.');
+    }
+    if (kind == 'return_cooked') {
+      final returnPieces = _integer(
+        quantity,
+        'Kembali ke Stock Booth (biji)',
+        min: 0,
+        max: 100000000,
+      );
+      final wastePieces = _integer(
+        output,
+        'Rusak / susut (biji)',
+        min: 0,
+        max: 100000000,
+      );
+      final total = returnPieces + wastePieces;
+      if (total < 1 || total > b.ready) {
+        throw const ApiException(
+          'Total pengembalian + susut harus minimal 1 biji dan tidak melebihi Stock Kukus siap jual.',
+        );
+      }
+      await _post(
+        PendingStockOperation(
+          'stores/${Uri.encodeComponent(store)}/inventory/processes',
+          {
+            'operation_id': const Uuid().v4(),
+            'batch_id': b.id,
+            'expected_revision': b.revision,
+            'kind': 'return_cooked',
+            'return_pieces': returnPieces,
+            'waste_pieces': wastePieces,
+            'condition_status': conditionStatus,
+            'reason': _reason(reason),
+          },
+        ),
+      );
+      return;
+    }
+    if (b.condition != 'frozen') {
       throw const ApiException(
         'Batch atau akses tidak mengizinkan pengolahan.',
       );
     }
     if (kind != 'open' && kind != 'cook') {
-      throw const ApiException('Pilih buka atau kukus.');
+      throw const ApiException('Pilih buka, kukus, atau kembalikan sisa kukus.');
     }
     final input = _integer(
       quantity,
@@ -265,6 +305,113 @@ class StockControlController extends ChangeNotifier {
       );
     },
   );
+  Future<bool> repack({
+    required StockBatch source,
+    required String sourceBucket,
+    required String sourceAmount,
+    required String targetProductId,
+    required String targetPacks,
+    String wastePieces = '0',
+    String packagingCost = '0',
+    required String note,
+  }) => _run(() async {
+    _ready();
+    if (context?.canRepack != true) {
+      throw const ApiException('Akun tidak memiliki izin kemas ulang di toko ini.');
+    }
+    final amount = _integer(
+      sourceAmount,
+      sourceBucket == 'usable' ? 'Jumlah kemasan dibongkar' : 'Jumlah biji dibongkar',
+      min: 1,
+    );
+    final outPacks = _integer(targetPacks, 'Jumlah kemasan hasil', min: 1);
+    final waste = _integer(wastePieces.trim().isEmpty ? '0' : wastePieces, 'Rusak / susut');
+    final pkgCost = _integer(packagingCost.trim().isEmpty ? '0' : packagingCost, 'Biaya kemasan');
+    final body = <String, dynamic>{
+      'operation_id': const Uuid().v4(),
+      'source_batch_id': source.id,
+      'expected_revision': source.revision,
+      'source_bucket': sourceBucket,
+      if (sourceBucket == 'usable') 'source_packs': amount else 'source_pieces': amount,
+      'target_product_id': targetProductId,
+      'target_packs': outPacks,
+      'waste_pieces': waste,
+      'packaging_cost': pkgCost,
+      'note': _reason(note),
+    };
+    await _post(
+      PendingStockOperation(
+        'stores/${Uri.encodeComponent(store)}/inventory/repack',
+        body,
+      ),
+    );
+  });
+
+  Future<bool> releaseStock({
+    required StockBatch source,
+    required String kind,
+    required String bucket,
+    required String quantityPieces,
+    String recipient = '',
+    required String note,
+  }) => _run(() async {
+    _ready();
+    if (context?.canPropose != true && context?.canRepack != true) {
+      throw const ApiException('Akun tidak memiliki izin pengeluaran non-penjualan.');
+    }
+    final qty = _integer(quantityPieces, 'Jumlah (biji)', min: 1);
+    final rec = recipient.trim();
+    await _post(
+      PendingStockOperation(
+        'stores/${Uri.encodeComponent(store)}/inventory/releases',
+        {
+          'operation_id': const Uuid().v4(),
+          'batch_id': source.id,
+          'expected_revision': source.revision,
+          'kind': kind,
+          'bucket': bucket,
+          'quantity_pieces': qty,
+          if (rec.isNotEmpty) 'recipient': rec,
+          'note': _reason(note),
+        },
+      ),
+    );
+  });
+
+  Future<bool> recordUtility({
+    required String kind,
+    required String quantity,
+    required String unit,
+    required String amount,
+    required String cashAccount,
+    String note = '',
+  }) => _run(() async {
+    _ready();
+    if (context?.canProcess != true) {
+      throw const ApiException('Akun tidak memiliki izin mencatat utilitas booth.');
+    }
+    final qtyVal = double.tryParse(quantity.trim());
+    if (qtyVal == null || qtyVal <= 0) {
+      throw const ApiException('Jumlah utilitas harus lebih dari 0.');
+    }
+    final amtVal = _integer(amount, 'Total biaya (Rp)', min: 1);
+    final unitTrim = unit.trim().isEmpty ? 'unit' : unit.trim();
+    await _post(
+      PendingStockOperation(
+        'stores/${Uri.encodeComponent(store)}/utilities',
+        {
+          'operation_id': const Uuid().v4(),
+          'kind': kind,
+          'quantity': qtyVal,
+          'unit': unitTrim,
+          'amount': amtVal,
+          'cash_account': cashAccount,
+          if (note.trim().isNotEmpty) 'note': note.trim(),
+        },
+      ),
+    );
+  });
+
   @override
   void dispose() {
     _disposed = true;

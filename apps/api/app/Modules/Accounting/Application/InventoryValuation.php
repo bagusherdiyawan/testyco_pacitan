@@ -64,7 +64,7 @@ final class InventoryValuation
         DB::table('inventory_values')->updateOrInsert(['inventory_batch_id' => $before->id], ['organization_id' => $before->organization_id, 'quantity' => $quantity + $delta, 'remaining_value' => $after, 'created_at' => $pool?->created_at ?? now(), 'updated_at' => now()]);
         $entry = (string) Str::ulid();
         DB::table('inventory_cost_entries')->insert(['id' => $entry, 'organization_id' => $before->organization_id, 'inventory_batch_id' => $before->id, 'stock_revision' => $before->stock_revision + 1, 'source_type' => $type, 'source_id' => $source, 'origin_id' => $origin, 'quantity_delta' => $delta, 'value_delta' => $signed, 'created_at' => now()]);
-        if ($delta === 0 || in_array($type, ['pos_sale', 'sale_refund', 'production_output', 'warehouse_intake', 'intake'], true)) {
+        if ($delta === 0 || in_array($type, ['pos_sale', 'sale_refund', 'production_output', 'warehouse_intake', 'intake', 'repack_out', 'repack_in', 'retail_frozen_dispatch', 'retail_frozen_return', 'stock_release_sample_promo', 'stock_release_staff_meal', 'stock_release_owner_draw', 'transfer_out', 'transfer_in'], true)) {
             return;
         }
         $auto = app(AutomaticPosting::class);

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 
 final class ErpReadModel
 {
-    public const SECTIONS = ['materials', 'suppliers', 'purchases', 'lots', 'recipes', 'productions', 'counts', 'ledger', 'planning', 'report', 'trace', 'operators', 'accounts', 'periods', 'journals', 'trial_balance', 'posting', 'posting_events', 'valuations', 'valuation_stock', 'cost_ledger', 'distribution_costs', 'invoice_variances', 'distribution_settlements', 'consignor_values', 'consignor_ledger', 'closings', 'income_statement', 'balance_sheet'];
+    public const SECTIONS = ['materials', 'suppliers', 'purchases', 'lots', 'recipes', 'productions', 'counts', 'ledger', 'planning', 'report', 'trace', 'operators', 'approval_policies', 'accounts', 'periods', 'journals', 'trial_balance', 'cash_flow', 'posting', 'posting_events', 'valuations', 'valuation_stock', 'cost_ledger', 'distribution_costs', 'invoice_variances', 'distribution_settlements', 'consignor_values', 'consignor_ledger', 'closings', 'income_statement', 'balance_sheet'];
 
     public function __construct(private ErpAccess $access) {}
 
@@ -38,7 +38,7 @@ final class ErpReadModel
         $materials = in_array($section, ['purchases', 'lots', 'recipes', 'planning'], true) ? $this->bounded(Material::where('organization_id', $org)->where('active', true)->orderBy('name')) : [];
         $stores = $this->bounded(Store::where('organization_id', $org)->where('active', true)->orderBy('name'));
         $suppliers = $section === 'purchases' ? $this->bounded(Supplier::where('organization_id', $org)->orderBy('name')) : [];
-        $products = $section === 'recipes' ? $this->bounded(Product::where('organization_id', $org)->where('active', true)->orderBy('name')) : [];
+        $products = in_array($section, ['recipes', 'productions'], true) ? $this->bounded(Product::where('organization_id', $org)->where('active', true)->orderBy('name')) : [];
         $recipes = $section === 'productions' ? $this->bounded(Recipe::where('organization_id', $org)->where('active', true)->orderByDesc('id')) : [];
         $lots = in_array($section, ['productions', 'planning'], true) ? $this->bounded(MaterialLot::where('organization_id', $org)->when($store, fn ($q) => $q->where('store_id', $store))->where(fn ($q) => $q->where('usable_quantity', '>', 0)->orWhere('quarantined_quantity', '>', 0))->orderBy('expires_on')->orderBy('id')) : [];
 
@@ -71,6 +71,9 @@ final class ErpReadModel
         }
         if ($section === 'operators') {
             return $this->operators($org, $v, $options);
+        }
+        if ($section === 'approval_policies') {
+            return $this->approvalPolicies($org);
         }
         $page = (int) ($v['page'] ?? 1);
         $base = ['organization_id' => $org, 'section' => $section, 'observed_at' => now()->toIso8601String(), 'can_manage' => $manager, 'can_operate' => ! $manager, 'allowed_sections' => $manager ? self::SECTIONS : ['productions', 'lots', 'recipes'], 'filter_stores' => $options['stores'], 'filter_materials' => $options['materials'], 'forms' => ($manager || $section === 'productions') ? ErpForms::create($section, $options) : []];
@@ -133,9 +136,40 @@ final class ErpReadModel
             $revoke = ['key' => 'operator_grant-'.$g->id, 'operation' => 'operator_grant', 'label' => 'Cabut izin operator', 'fields' => [ErpForms::field('note', 'Alasan pencabutan')], 'fixed' => ['assignment' => $key, 'enabled' => false, 'grant_versions' => [$key => $g->version]], 'subject_id' => $g->id, 'expected_id' => $g->id, 'expected_version' => $g->version + 1];
             $rows[] = ['id' => $g->id, 'organization_id' => $org, 'summary' => ($assignments[$g->user_id.':'.$g->store_id] ?? 'Penugasan lama').' · produksi '.($g->enabled ? 'diizinkan' : 'dicabut').' · versi'.$g->version.' · '.$g->reason, 'forms' => $g->enabled ? [$revoke] : []];
         }
-        $form = ['key' => 'operator_grant-', 'operation' => 'operator_grant', 'label' => 'Atur izin operator per gudang', 'fields' => [ErpForms::field('assignment', 'Pengguna dan gudang yang sudah ditugaskan', 'choice', $assignments), ErpForms::field('enabled', 'Izin produksi termasuk resep, pemakaian bahan dan biaya proses gudang ini', 'choice', ['1' => 'Berikan', '0' => 'Cabut']), ErpForms::field('note', 'Alasan pemberian/pencabutan')], 'fixed' => ['grant_versions' => $versions], 'subject_id' => null, 'expected_id' => null, 'expected_version' => null];
+        $form = ['key' => 'operator_grant-', 'operation' => 'operator_grant', 'label' => 'Atur izin operator per gudang', 'fields' => [ErpForms::field('assignment', 'Pengguna dan gudang yang sudah ditugaskan', 'choice', $assignments), ErpForms::field('scope', 'Fungsi / Divisi (Blueprint)', 'choice', ['production' => 'Produksi', 'purchasing' => 'Purchasing / Pembelian', 'sales' => 'Sales / Retail', 'warehouse' => 'Gudang'], true), ErpForms::field('enabled', 'Izin operasional gudang ini', 'choice', ['1' => 'Berikan', '0' => 'Cabut']), ErpForms::field('note', 'Alasan pemberian/pencabutan')], 'fixed' => ['grant_versions' => $versions], 'subject_id' => null, 'expected_id' => null, 'expected_version' => null];
 
         return [...$page->toArray(), 'organization_id' => $org, 'section' => 'operators', 'can_manage' => true, 'filter_stores' => [], 'filter_materials' => [], 'forms' => [$form], 'data' => $rows];
+    }
+
+    private function approvalPolicies(string $org): array
+    {
+        $p = app(ApprovalPolicyService::class)->get($org);
+        $fmt = fn (?int $v): string => $v === null ? 'Tanpa batas (Manager/Admin boleh)' : 'Maks Rp'.number_format($v, 0, ',', '.').' (di atas ini wajib Owner)';
+        $rows = [[
+            'id' => $p['id'] ?? 'POLICY_DEFAULT',
+            'organization_id' => $org,
+            'version' => (int) ($p['version'] ?? 0),
+            'summary' => "Kebijakan Batas Nominal Persetujuan (Versi ".((int) ($p['version'] ?? 0)).")\nPembelian (PO): ".$fmt($p['purchase_manager_limit'] ?? null)."\nBiaya / Jurnal Operasional: ".$fmt($p['expense_manager_limit'] ?? null)."\nPenyesuaian Stok (Opname/Adjustment): ".$fmt($p['adjustment_manager_limit'] ?? null)."\nCatatan: ".($p['note'] ?? 'Belum diatur — menggunakan default tanpa batas'),
+            'forms' => [],
+        ]];
+        $f = ErpForms::field(...);
+        $form = [
+            'key' => 'approval_policy-',
+            'operation' => 'approval_policy',
+            'label' => 'Atur batas nominal persetujuan (khusus Owner)',
+            'fields' => [
+                $f('purchase_manager_limit', 'Batas Manager Setujui Pembelian / PO (Rp, kosong = tanpa batas)', 'integer', [], true),
+                $f('expense_manager_limit', 'Batas Manager Setujui Biaya & Jurnal (Rp, kosong = tanpa batas)', 'integer', [], true),
+                $f('adjustment_manager_limit', 'Batas Manager Setujui Adjustment Stok (Rp, kosong = tanpa batas)', 'integer', [], true),
+                $f('note', 'Catatan kebijakan persetujuan'),
+            ],
+            'fixed' => ['version' => (int) ($p['version'] ?? 0)],
+            'subject_id' => $p['id'] ?? null,
+            'expected_id' => null,
+            'expected_version' => ((int) ($p['version'] ?? 0)) + 1,
+        ];
+
+        return ['organization_id' => $org, 'section' => 'approval_policies', 'can_manage' => true, 'current_page' => 1, 'next_page_url' => null, 'filter_stores' => [], 'filter_materials' => [], 'forms' => [$form], 'data' => $rows];
     }
 
     private function summary(string $section, array $r): string
@@ -147,10 +181,19 @@ final class ErpReadModel
             }
         }
         if ($section === 'materials') {
-            $lines[] = 'Batas minimum: '.Quantity::display($r['minimum_quantity'], $r['unit']).' '.$r['unit'].'; wajib kedaluwarsa: '.($r['expiry_required'] ? 'ya' : 'tidak');
+            $catLabels = ['raw_material' => 'Bahan Baku', 'packaging' => 'Kemasan', 'tool' => 'Alat Produksi', 'supply' => 'Perlengkapan'];
+            $cat = $catLabels[$r['category'] ?? 'raw_material'] ?? ($r['category'] ?? 'Bahan Baku');
+            $lines[] = 'Kategori: '.$cat.'; batas minimum: '.Quantity::display($r['minimum_quantity'], $r['unit']).' '.$r['unit'].'; wajib kedaluwarsa: '.($r['expiry_required'] ? 'ya' : 'tidak').'; wajib QC terima: '.(($r['qc_required'] ?? true) ? 'ya' : 'tidak');
         }
         if ($section === 'purchases') {
             $balance = $r['received_amount'] - $r['credited_amount'] - $r['paid_amount'] + $r['refunded_amount'];
+            if (($r['additional_cost'] ?? 0) > 0) {
+                $lines[] = 'Biaya tambahan (landed cost): Rp'.$r['additional_cost'].(($r['additional_cost_note'] ?? '') !== '' ? ' ('.$r['additional_cost_note'].')' : '');
+            }
+            if (! empty($r['cash_account'])) {
+                $walletLabels = ['kas_besar' => 'Kas Besar', 'kas_kecil' => 'Kas Kecil', 'bank' => 'Bank'];
+                $lines[] = 'Sumber dana: '.($walletLabels[$r['cash_account']] ?? $r['cash_account']);
+            }
             $lines[] = 'Utang Rp'.max(0, $balance).'; piutang refund supplier Rp'.max(0, -$balance).'; lewat jatuh tempo: '.($balance > 0 && $r['due_on'] < now('Asia/Jakarta')->format('Y-m-d') ? 'ya' : 'tidak');
         }
         if ($section === 'lots') {
@@ -175,6 +218,9 @@ final class ErpReadModel
         }
         foreach ($r['payments'] ?? [] as $p) {
             $lines[] = 'Pembayaran: '.$p['paid_on'].' · '.$p['method'].' · Rp'.$p['amount'].' · '.$p['reference'];
+        }
+        foreach ($r['outputs'] ?? [] as $o) {
+            $lines[] = 'Hasil batch: '.$o['name'].' ('.$o['batch_code'].') · '.$o['good_packs'].' pack ('.$o['pieces'].' pcs) · alokasi HPP Rp'.$o['allocated_cost'].' (Rp'.$o['unit_cost_floor_idr'].'/pcs)';
         }
         if (! empty($r['costs'])) {
             if (isset($r['good_quantity'])) {

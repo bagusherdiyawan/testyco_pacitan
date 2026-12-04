@@ -271,16 +271,6 @@ class _TestycoAppState extends State<TestycoApp> {
               ),
             ],
             registry: ModuleRegistry([
-              if (_store!.canViewAudit &&
-                  const bool.fromEnvironment(
-                    'FEATURE_ADMINISTRATION',
-                    defaultValue: true,
-                  ))
-                AdministrationModule(widget.session.api),
-              CatalogModule(
-                repository: CatalogRepository(widget.session.api),
-                storeId: _store!.id,
-              ),
               if (_store!.canSell &&
                   const bool.fromEnvironment(
                     'FEATURE_SALES',
@@ -292,16 +282,12 @@ class _TestycoAppState extends State<TestycoApp> {
                     deviceState: widget.session.deviceState,
                   ),
                   storeId: _store!.id,
+                  canControlStock: _store!.canControlStock,
                 ),
-              if (_store!.canManageShifts &&
-                  const bool.fromEnvironment(
-                    'FEATURE_SHIFTS',
-                    defaultValue: true,
-                  ))
-                ShiftsModule(
-                  repository: ShiftsRepository(widget.session.api),
-                  storeId: _store!.id,
-                ),
+              CatalogModule(
+                repository: CatalogRepository(widget.session.api),
+                storeId: _store!.id,
+              ),
               if (const bool.fromEnvironment(
                 'FEATURE_INVENTORY',
                 defaultValue: true,
@@ -310,6 +296,15 @@ class _TestycoAppState extends State<TestycoApp> {
                   repository: InventoryRepository(widget.session.api),
                   canControl: _store!.canControlStock,
                   canIntake: _store!.canFulfill,
+                  storeId: _store!.id,
+                ),
+              if (_store!.canManageShifts &&
+                  const bool.fromEnvironment(
+                    'FEATURE_SHIFTS',
+                    defaultValue: true,
+                  ))
+                ShiftsModule(
+                  repository: ShiftsRepository(widget.session.api),
                   storeId: _store!.id,
                 ),
               if (_store!.canOrder &&
@@ -340,15 +335,6 @@ class _TestycoAppState extends State<TestycoApp> {
                   organizationId: _store!.organizationId,
                   storeId: _store!.id,
                 ),
-              if (_store!.canViewAudit &&
-                  const bool.fromEnvironment(
-                    'FEATURE_AUDIT',
-                    defaultValue: true,
-                  ))
-                AuditModule(
-                  repository: AuditRepository(widget.session.api),
-                  organization: _store!.organizationId,
-                ),
               if (_store!.organizationType == 'center' &&
                   ['warehouse', 'store_manager'].contains(_store!.role) &&
                   const bool.fromEnvironment(
@@ -358,6 +344,21 @@ class _TestycoAppState extends State<TestycoApp> {
                 ManufacturingModule(
                   ErpRepository(widget.session.api, _store!.organizationId),
                   _store!.id,
+                ),
+              if (_store!.canViewAudit &&
+                  const bool.fromEnvironment(
+                    'FEATURE_ADMINISTRATION',
+                    defaultValue: true,
+                  ))
+                AdministrationModule(widget.session.api),
+              if (_store!.canViewAudit &&
+                  const bool.fromEnvironment(
+                    'FEATURE_AUDIT',
+                    defaultValue: true,
+                  ))
+                AuditModule(
+                  repository: AuditRepository(widget.session.api),
+                  organization: _store!.organizationId,
                 ),
             ]),
           ),

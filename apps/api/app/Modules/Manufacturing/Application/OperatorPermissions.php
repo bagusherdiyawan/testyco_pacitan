@@ -21,7 +21,9 @@ final class OperatorPermissions
             abort_unless($store->active && $user->active && in_array(app(Access::class)->role($user, $org)?->value, ['warehouse', 'store_manager'], true) && DB::table('store_user')->where('user_id', $user->id)->where('store_id', $store->id)->exists(), 403, 'Operator harus anggota gudang/kepala toko aktif dengan penugasan gudang nyata.');
         }
         abort_unless(($old?->version ?? 0) === ($v['grant_versions'][$v['assignment']] ?? 0), 409, 'Izin berubah. Tinjau ulang.');
-        $data = ['id' => $old?->id ?? (string) Str::ulid(), ...$key, 'enabled' => $v['enabled'], 'version' => ($old?->version ?? 0) + 1, 'granted_by' => $actor->id, 'reason' => $v['note'], 'updated_at' => now()];
+        $scope = (string) ($v['scope'] ?? $old?->scope ?? 'production');
+        abort_unless(in_array($scope, ['production', 'purchasing', 'sales', 'warehouse'], true), 422, 'Lingkup fungsi operator tidak valid.');
+        $data = ['id' => $old?->id ?? (string) Str::ulid(), ...$key, 'scope' => $scope, 'enabled' => $v['enabled'], 'version' => ($old?->version ?? 0) + 1, 'granted_by' => $actor->id, 'reason' => $v['note'], 'updated_at' => now()];
         if ($old) {
             DB::table('erp_operator_grants')->where('id', $old->id)->update($data);
         } else {

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 final class AccountingReadModel
 {
-    public const SECTIONS = ['accounts', 'periods', 'journals', 'trial_balance', 'posting', 'posting_events', 'valuations', 'valuation_stock', 'cost_ledger', 'distribution_costs', 'invoice_variances', 'distribution_settlements', 'consignor_values', 'consignor_ledger', 'closings', 'income_statement', 'balance_sheet'];
+    public const SECTIONS = ['accounts', 'periods', 'journals', 'trial_balance', 'cash_flow', 'posting', 'posting_events', 'valuations', 'valuation_stock', 'cost_ledger', 'distribution_costs', 'invoice_variances', 'distribution_settlements', 'consignor_values', 'consignor_ledger', 'closings', 'income_statement', 'balance_sheet'];
 
     private function options(string $table, string $org): array
     {
@@ -36,6 +36,9 @@ final class AccountingReadModel
         if (in_array($section, ['posting', 'posting_events', 'valuations', 'valuation_stock', 'cost_ledger', 'distribution_costs'], true)) {
             return app(PostingReadModel::class)->context($org, $section, $actor);
         }
+        if ($section === 'cash_flow') {
+            return app(CashFlowReadModel::class)->context($org, $v);
+        }
         if (in_array($section, ['closings', 'income_statement', 'balance_sheet'], true)) {
             return app(FinancialReadModel::class)->context($org, $section, $v, $actor);
         }
@@ -51,11 +54,21 @@ final class AccountingReadModel
         $accounts = $this->options('accounting_accounts', $org);
         $periods = $this->options('accounting_periods', $org);
         $accountOptions = [];
+        $expenseAccounts = [];
+        $paymentAccounts = [];
         foreach ($accounts as $a) {
             if ($a['active']) {
-                $accountOptions[$a['id']] = $a['code'].' · '.$a['name'];
+                $label = $a['code'].' · '.$a['name'];
+                $accountOptions[$a['id']] = $label;
+                if ($a['kind'] === 'expense') {
+                    $expenseAccounts[$a['id']] = $label;
+                }
+                if ($a['kind'] === 'asset') {
+                    $paymentAccounts[$a['id']] = $label;
+                }
             }
-        }$periodOptions = [];
+        }
+        $periodOptions = [];
         foreach ($periods as $p) {
             if ($p['status'] === 'open') {
                 $periodOptions[$p['id']] = $p['name'].' ('.$p['starts_on'].' – '.$p['ends_on'].')';
@@ -69,7 +82,11 @@ final class AccountingReadModel
         $forms = match ($section) {
             'accounts' => [$make('account', 'Buat akun buku besar', [$field('code', 'Kode akun'), $field('name', 'Nama akun'), $field('kind', 'Kelompok akun', 'choice', ['asset' => 'Aset', 'liability' => 'Liabilitas', 'equity' => 'Ekuitas', 'revenue' => 'Pendapatan', 'expense' => 'Beban']), $field('normal_balance', 'Saldo normal eksplisit', 'choice', ['debit' => 'Debit', 'credit' => 'Kredit'])])],
             'periods' => [$make('accounting_period', 'Buat periode pembukuan', [$field('name', 'Nama periode'), $field('starts_on', 'Mulai', 'date'), $field('ends_on', 'Akhir inklusif', 'date'), $note])],
-            'journals' => [$make('journal', 'Ajukan jurnal manual', [$field('period_id', 'Periode terbuka', 'choice', $periodOptions), $field('number', 'Nomor jurnal'), $field('posted_on', 'Tanggal buku WIB', 'date'), $field('debits', 'Debit per akun (Rp)', 'money_map', $accountOptions), $field('credits', 'Kredit per akun (Rp)', 'money_map', $accountOptions), $field('evidence', 'Referensi bukti dan transaksi asal'), $note])],default => []
+            'journals' => [
+                ...($expenseAccounts && $paymentAccounts ? [$make('expense', 'Catat biaya operasional (Sewa, Listrik, Gaji, Gas)', [$field('period_id', 'Periode terbuka', 'choice', $periodOptions), $field('number', 'Nomor bukti biaya'), $field('posted_on', 'Tanggal pengeluaran (WIB)', 'date'), $field('expense_account_id', 'Kategori beban', 'choice', $expenseAccounts), $field('payment_account_id', 'Sumber dana (Kas / Bank)', 'choice', $paymentAccounts), $field('amount', 'Nominal pengeluaran (Rp)', 'integer'), $field('evidence', 'Bukti nota / kuitansi'), $note])] : []),
+                $make('journal', 'Ajukan jurnal manual', [$field('period_id', 'Periode terbuka', 'choice', $periodOptions), $field('number', 'Nomor jurnal'), $field('posted_on', 'Tanggal buku WIB', 'date'), $field('debits', 'Debit per akun (Rp)', 'money_map', $accountOptions), $field('credits', 'Kredit per akun (Rp)', 'money_map', $accountOptions), $field('evidence', 'Referensi bukti dan transaksi asal'), $note]),
+            ],
+            default => []
         };
         $base = ['forms' => $forms, 'filter_periods' => array_column($periods, 'name', 'id'), 'filter_stores' => [], 'filter_materials' => []];
         if ($section === 'trial_balance') {
@@ -101,6 +118,8 @@ final class AccountingReadModel
                     foreach (['post' => 'Setujui dan bukukan', 'reject' => 'Tolak jurnal'] as $d => $label) {
                         $actions[] = $make('journal_decide', $label, [$note], ['id' => $r['id'], 'version' => $r['version'], 'decision' => $d], $r['id'], $r['version'] + 1);
                     }
+                } elseif ($r['status'] === 'draft' && $r['created_by'] === $actor) {
+                    $text[] = 'Status tinjauan: Dibuat Anda — menunggu persetujuan pengelola lain (Dual-Control)';
                 }
                 if (! app(PeriodClosing::class)->protected($org, $r['id']) && ! DB::table('accounting_events')->where('journal_id', $r['id'])->exists() && $r['status'] === 'posted' && ! $r['reversed_by'] && ! $r['reversal_of'] && $r['created_by'] !== $actor) {
                     $actions[] = $make('journal_reverse', 'Balik jurnal dengan jejak', [$field('period_id', 'Periode pembalikan terbuka', 'choice', $periodOptions), $field('number', 'Nomor jurnal pembalikan'), $field('posted_on', 'Tanggal pembalikan WIB', 'date'), $field('evidence', 'Bukti pembalikan'), $note], ['id' => $r['id'], 'version' => $r['version']], $r['id'], $r['version'] + 1);

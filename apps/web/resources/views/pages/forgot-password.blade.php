@@ -1,16 +1,17 @@
-<x-templates.console>
-    <div class="max-w-md mx-auto py-8">
-        <section class="auth-card panel space-y-4">
+<x-templates.app>
+    <div style="max-width:440px;margin:2.5rem auto;">
+        <section class="panel" style="display:flex;flex-direction:column;gap:1rem;">
             <div>
-                <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Bantuan Akun</p>
-                <h1 class="text-2xl font-bold text-slate-900 mt-0.5">Pulihkan kata sandi</h1>
+                <x-atoms.badge>BANTUAN AKUN</x-atoms.badge>
+                <h1 style="margin:0.5rem 0 0;">Pulihkan kata sandi</h1>
             </div>
-            <form method="post" action="/forgot-password" class="space-y-4">
+            <x-organisms.feedback />
+            <form method="post" action="/forgot-password" style="display:flex;flex-direction:column;gap:0.9rem;">
                 @csrf
                 <x-molecules.field name="email" label="Email akun" type="email" :remember="false" required />
                 <x-atoms.button>Kirim instruksi pemulihan</x-atoms.button>
             </form>
-            <p class="text-sm"><a href="/login" class="text-emerald-700 hover:underline">Kembali masuk</a></p>
+            <p><a href="/login">Kembali masuk</a></p>
         </section>
     </div>
-</x-templates.console>
+</x-templates.app>

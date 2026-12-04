@@ -1,0 +1,845 @@
+/* Testyco Filament — Elegant Warm Light Theme + Complete Semantic Page Layouts */
+:root {
+    color-scheme: light !important;
+}
+
+html,
+body,
+.fi-body {
+    background-color: #faf8f6 !important;
+    background-image:
+        radial-gradient(900px 380px at 90% -80px, rgba(185, 28, 28, 0.045), transparent 65%),
+        radial-gradient(700px 320px at 10% -60px, rgba(217, 119, 6, 0.045), transparent 60%) !important;
+    color: #1e293b !important;
+}
+
+/* Sidebar: bright crisp white with subtle warm border */
+.fi-sidebar {
+    background: #ffffff !important;
+    border-right: 1px solid #ede7e1 !important;
+    box-shadow: 4px 0 24px -16px rgba(28, 25, 23, 0.08) !important;
+}
+
+.fi-sidebar-header {
+    background: linear-gradient(180deg, #fffaf8 0%, #ffffff 100%) !important;
+    border-bottom: 1px solid #f2ece6 !important;
+}
+
+.fi-sidebar-group-label {
+    color: #9a8c82 !important;
+    font-size: 0.7rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.07em !important;
+    text-transform: uppercase !important;
+}
+
+.fi-sidebar-item-button {
+    border-radius: 0.75rem !important;
+    transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.fi-sidebar-item-button:hover {
+    background-color: #fdf6f3 !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-button {
+    background: linear-gradient(90deg, #fef2f2 0%, #fff7ed 100%) !important;
+    box-shadow: inset 0 0 0 1px #fecaca !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-button .fi-sidebar-item-label,
+.fi-sidebar-item.fi-active > .fi-sidebar-item-button .fi-sidebar-item-icon {
+    color: #b91c1c !important;
+    font-weight: 700 !important;
+}
+
+/* Topbar: bright frosted glass */
+.fi-topbar,
+.fi-topbar > nav {
+    background: rgba(255, 255, 255, 0.92) !important;
+    backdrop-filter: blur(10px) !important;
+    border-bottom: 1px solid #ede7e1 !important;
+    box-shadow: 0 2px 12px -6px rgba(28, 25, 23, 0.06) !important;
+}
+
+.fi-logo {
+    color: #991b1b !important;
+    font-weight: 850 !important;
+    letter-spacing: -0.02em !important;
+}
+
+/* Native Filament Cards, Sections, Stats & Tables */
+.fi-section,
+.fi-ta-ctn,
+.fi-wi-stats-overview-stat,
+.fi-modal-window {
+    background-color: #ffffff !important;
+    border: 1px solid #ede7e1 !important;
+    border-radius: 1rem !important;
+    box-shadow: 0 6px 22px -12px rgba(28, 25, 23, 0.08) !important;
+}
+
+.fi-wi-stats-overview-stat {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #ffffff 0%, #fffdfc 100%) !important;
+}
+
+.fi-wi-stats-overview-stat::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, #b91c1c, #f59e0b);
+    opacity: 0.85;
+}
+
+.fi-ta-header-ctn,
+.fi-ta-table thead tr {
+    background-color: #faf7f4 !important;
+}
+
+.fi-ta-table thead th {
+    color: #64748b !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.03em !important;
+}
+
+.fi-ta-table tbody tr:hover {
+    background-color: #fffaf8 !important;
+}
+
+.fi-header-heading {
+    color: #1e293b !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.02em !important;
+}
+
+/* Topbar Mode Toggle Pill */
+.ty-topbar-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.36rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid #e7ddd6;
+    background: #fffaf7;
+    color: #7c2d12;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.ty-topbar-mode:hover {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+/* ============================================================================
+   Dedicated Semantic Layout Primitives (zero reliance on uncompiled Tailwind)
+   ============================================================================ */
+.ty-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.ty-card {
+    background: #ffffff;
+    border: 1px solid #ede7e1;
+    border-radius: 1rem;
+    padding: 1.15rem 1.25rem;
+    box-shadow: 0 6px 20px -12px rgba(28, 25, 23, 0.08);
+}
+
+.ty-hero-strip {
+    background: linear-gradient(135deg, #fff5f5 0%, #fffbeb 55%, #ffffff 100%);
+    border: 1px solid #fecaca;
+    border-radius: 1rem;
+    padding: 1.25rem 1.4rem;
+    box-shadow: 0 8px 24px -14px rgba(185, 28, 28, 0.14);
+}
+
+.ty-hero-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+}
+
+.ty-eyebrow {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #b91c1c;
+}
+
+.ty-h2 {
+    margin: 0.2rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.ty-h3 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 750;
+    color: #0f172a;
+}
+
+.ty-muted {
+    margin: 0.2rem 0 0;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.ty-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.ty-bar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.ty-bar-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #78716c;
+    margin-right: 0.25rem;
+}
+
+.ty-select,
+.ty-input {
+    border: 1px solid #d6ccc2;
+    border-radius: 0.6rem;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.84rem;
+    line-height: 1.35;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ty-select:focus,
+.ty-input:focus {
+    border-color: #b91c1c;
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.12);
+}
+
+.ty-input--full {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+/* KPI Grid */
+.ty-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.85rem;
+    margin-top: 1rem;
+}
+
+.ty-kpi {
+    background: #ffffff;
+    border: 1px solid #ede7e1;
+    border-radius: 0.9rem;
+    padding: 0.95rem 1.1rem;
+}
+
+.ty-kpi-label {
+    display: block;
+    font-size: 0.69rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #78716c;
+}
+
+.ty-kpi-val {
+    display: block;
+    margin-top: 0.28rem;
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.ty-kpi-val--ok { color: #047857; }
+.ty-kpi-val--warn { color: #b45309; }
+.ty-kpi-val--brand { color: #b91c1c; }
+
+.ty-kpi-unit {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #78716c;
+}
+
+/* Alerts & Banners */
+.ty-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.95rem 1.15rem;
+    border-radius: 0.9rem;
+    font-size: 0.86rem;
+}
+
+.ty-alert--warn {
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    color: #78350f;
+}
+
+.ty-alert--ok {
+    background: #ecfdf5;
+    border: 1px solid #6ee7b7;
+    color: #065f46;
+}
+
+.ty-alert strong {
+    display: block;
+    font-size: 0.9rem;
+    font-weight: 800;
+}
+
+/* ERP 6-Step Guided Tabs */
+.ty-erp-steps {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+@media (max-width: 1180px) {
+    .ty-erp-steps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .ty-erp-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.ty-erp-step {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    text-align: left;
+    padding: 0.85rem 0.9rem;
+    border-radius: 0.9rem;
+    background: #ffffff;
+    border: 1px solid #e7ddd6;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    box-shadow: 0 3px 10px -8px rgba(28, 25, 23, 0.12);
+}
+
+.ty-erp-step:hover {
+    border-color: #f87171;
+    background: #fffaf9;
+    transform: translateY(-1px);
+}
+
+.ty-erp-step.is-active {
+    background: linear-gradient(135deg, #fef2f2 0%, #fff7ed 100%);
+    border-color: #b91c1c;
+    box-shadow: 0 8px 18px -10px rgba(185, 28, 28, 0.28), inset 0 0 0 1px #b91c1c;
+}
+
+.ty-erp-step__head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ty-erp-step__num {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 999px;
+    background: #f5f0eb;
+    color: #57534e;
+    font-size: 0.74rem;
+    font-weight: 800;
+}
+
+.ty-erp-step.is-active .ty-erp-step__num {
+    background: #b91c1c;
+    color: #ffffff;
+}
+
+.ty-erp-step__title {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+.ty-erp-step.is-active .ty-erp-step__title {
+    color: #991b1b;
+}
+
+.ty-erp-step__desc {
+    margin: 0;
+    font-size: 0.72rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+/* Tables inside custom cards */
+.ty-table-wrap {
+    overflow-x: auto;
+    margin-top: 0.75rem;
+}
+
+.ty-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    text-align: left;
+}
+
+.ty-table thead th {
+    padding: 0.65rem 0.8rem;
+    background: #faf7f4;
+    border-bottom: 1px solid #ede7e1;
+    color: #64748b;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.ty-table tbody td {
+    padding: 0.72rem 0.8rem;
+    border-bottom: 1px solid #f4efe9;
+    color: #1e293b;
+    vertical-align: middle;
+}
+
+.ty-table tbody tr:hover {
+    background: #fffaf8;
+}
+
+.ty-text-right {
+    text-align: right;
+}
+
+.ty-link {
+    color: #b91c1c;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.ty-link:hover {
+    text-decoration: underline;
+}
+
+/* POS 2-Column Workspace */
+.ty-pos-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (max-width: 1024px) {
+    .ty-pos-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ty-pos-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 0.7rem;
+    margin-top: 0.85rem;
+    max-height: 540px;
+    overflow-y: auto;
+    padding-right: 0.2rem;
+}
+
+.ty-pos-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    text-align: left;
+    padding: 0.85rem;
+    border-radius: 0.85rem;
+    background: #ffffff;
+    border: 1px solid #e7ddd6;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.ty-pos-item:hover {
+    border-color: #b91c1c;
+    background: #fffaf9;
+    box-shadow: 0 8px 18px -12px rgba(185, 28, 28, 0.28);
+    transform: translateY(-1px);
+}
+
+.ty-pos-item.is-empty {
+    background: #faf7f4;
+    opacity: 0.65;
+}
+
+.ty-pos-item__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.ty-pos-item__name {
+    font-size: 0.86rem;
+    font-weight: 750;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.ty-pos-item__stock {
+    flex: none;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 750;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.ty-pos-item.is-empty .ty-pos-item__stock {
+    background: #f1ece7;
+    color: #78716c;
+    border-color: #e7ddd6;
+}
+
+.ty-pos-item__bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+    padding-top: 0.25rem;
+}
+
+.ty-pos-item__sku {
+    font-family: ui-monospace, monospace;
+    font-size: 0.7rem;
+    color: #78716c;
+}
+
+.ty-pos-item__price {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #b91c1c;
+}
+
+/* POS Cart Panel */
+.ty-pos-cart {
+    position: sticky;
+    top: 4.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.ty-pos-cart-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 250px;
+    overflow-y: auto;
+}
+
+.ty-pos-cart-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.65rem;
+    background: #faf7f4;
+    border: 1px solid #ede7e1;
+}
+
+.ty-pos-qty {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.ty-pos-qty button {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 0.45rem;
+    border: 1px solid #d6ccc2;
+    background: #ffffff;
+    font-weight: 800;
+    color: #1e293b;
+    cursor: pointer;
+}
+
+.ty-pos-qty button:hover {
+    background: #fef2f2;
+    border-color: #f87171;
+    color: #b91c1c;
+}
+
+.ty-pos-qty span {
+    min-width: 1.5rem;
+    text-align: center;
+    font-size: 0.86rem;
+    font-weight: 800;
+}
+
+.ty-pos-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8rem 1rem;
+    border-radius: 0.8rem;
+    background: linear-gradient(135deg, #fef2f2, #fff7ed);
+    border: 1px solid #fecaca;
+}
+
+.ty-pos-total span {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #991b1b;
+}
+
+.ty-pos-total strong {
+    font-size: 1.25rem;
+    font-weight: 850;
+    color: #991b1b;
+}
+
+.ty-field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.ty-field label {
+    display: block;
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: #57534e;
+    margin-bottom: 0.25rem;
+}
+
+.ty-quick-cash {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.4rem;
+}
+
+.ty-quick-cash button {
+    padding: 0.28rem 0.6rem;
+    border-radius: 0.45rem;
+    border: 1px solid #d6ccc2;
+    background: #faf7f4;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #44403c;
+    cursor: pointer;
+}
+
+.ty-quick-cash button:hover {
+    background: #fef2f2;
+    border-color: #f87171;
+    color: #991b1b;
+}
+
+.ty-empty {
+    text-align: center;
+    padding: 2rem 1rem;
+    color: #78716c;
+    font-size: 0.86rem;
+}
+
+.ty-btn-emerald {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.45rem 0.85rem;
+    border-radius: 0.55rem;
+    background: #047857;
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.ty-btn-emerald:hover {
+    background: #065f46;
+}
+
+.ty-shipment-box {
+    padding: 0.8rem 0.95rem;
+    border-radius: 0.75rem;
+    background: #faf7f4;
+    border: 1px solid #ede7e1;
+    margin-top: 0.55rem;
+}
+
+.ty-shipment-box ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+    font-size: 0.8rem;
+    color: #475569;
+}
+
+.ty-period-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.6rem;
+}
+
+
+/* ============================================================================
+   Elegant Warm-Light Modal Popups & Form Controls Polish
+   ============================================================================ */
+.fi-modal-close-overlay {
+    background-color: rgba(28, 25, 23, 0.42) !important;
+    backdrop-filter: blur(4px) !important;
+}
+
+.fi-modal-window {
+    background-color: #ffffff !important;
+    border: 1px solid #e7ddd6 !important;
+    border-radius: 1.15rem !important;
+    box-shadow:
+        0 24px 56px -14px rgba(28, 25, 23, 0.24),
+        0 6px 18px -6px rgba(28, 25, 23, 0.08) !important;
+    overflow: hidden !important;
+}
+
+.fi-modal-header {
+    background: linear-gradient(180deg, #fffaf7 0%, #ffffff 100%) !important;
+    border-bottom: 1px solid #f0e9e2 !important;
+    padding: 1.2rem 1.5rem !important;
+    gap: 0.75rem !important;
+}
+
+.fi-modal-heading {
+    color: #0f172a !important;
+    font-size: 1.1rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.015em !important;
+    line-height: 1.3 !important;
+}
+
+.fi-modal-description {
+    color: #64748b !important;
+    font-size: 0.84rem !important;
+    line-height: 1.45 !important;
+    margin-top: 0.25rem !important;
+}
+
+.fi-modal-close-btn {
+    border-radius: 0.6rem !important;
+    color: #78716c !important;
+    transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.fi-modal-close-btn:hover {
+    background-color: #fef2f2 !important;
+    color: #b91c1c !important;
+}
+
+.fi-modal-content {
+    padding: 1.35rem 1.5rem !important;
+    background-color: #ffffff !important;
+}
+
+.fi-modal-footer {
+    background-color: #faf7f4 !important;
+    border-top: 1px solid #ede7e1 !important;
+    padding: 0.95rem 1.5rem !important;
+}
+
+.fi-modal-footer-actions {
+    gap: 0.65rem !important;
+}
+
+/* Form sections & fields inside modals */
+.fi-modal .fi-section {
+    background-color: #fcfaf8 !important;
+    border: 1px solid #ede7e1 !important;
+    border-radius: 0.85rem !important;
+    box-shadow: none !important;
+}
+
+.fi-modal .fi-section-header {
+    padding: 0.85rem 1.1rem 0.6rem !important;
+    border-bottom: 1px solid #f2ece6 !important;
+}
+
+.fi-modal .fi-section-header-heading {
+    font-size: 0.86rem !important;
+    font-weight: 800 !important;
+    color: #7c2d12 !important;
+    letter-spacing: 0.01em !important;
+}
+
+.fi-modal .fi-section-content {
+    padding: 1rem 1.1rem !important;
+}
+
+.fi-modal .fi-fo-field-label-content {
+    font-size: 0.8rem !important;
+    font-weight: 700 !important;
+    color: #334155 !important;
+}
+
+.fi-modal .fi-input-wrp {
+    background-color: #ffffff !important;
+    border-radius: 0.65rem !important;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04) !important;
+    --tw-ring-color: #d6ccc2 !important;
+}
+
+.fi-modal .fi-input-wrp:focus-within {
+    --tw-ring-color: #b91c1c !important;
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.12) !important;
+}
+
+/* Repeater items inside modals (e.g. PO lines, recipe lines, journal lines) */
+.fi-modal .fi-fo-repeater-item {
+    background-color: #ffffff !important;
+    border: 1px solid #e7ddd6 !important;
+    border-radius: 0.8rem !important;
+    box-shadow: 0 2px 8px -4px rgba(28, 25, 23, 0.08) !important;
+}
+
+.fi-modal .fi-fo-repeater-item-header {
+    background-color: #faf7f4 !important;
+    border-bottom: 1px solid #f0e9e2 !important;
+    border-radius: 0.8rem 0.8rem 0 0 !important;
+}

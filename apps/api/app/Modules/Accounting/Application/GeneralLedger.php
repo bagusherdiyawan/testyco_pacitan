@@ -3,6 +3,7 @@
 namespace App\Modules\Accounting\Application;
 
 use App\Models\User;
+use App\Modules\Manufacturing\Application\ApprovalPolicyService;
 use App\Shared\Domain\Rupiah;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,6 +42,25 @@ final class GeneralLedger
         return $p;
     }
 
+    public function expense(User $u, string $org, array $v): array
+    {
+        $expense = $this->row('accounting_accounts', $org, $v['expense_account_id']);
+        $payment = $this->row('accounting_accounts', $org, $v['payment_account_id']);
+        abort_unless($expense['active'] && $expense['kind'] === 'expense', 422, 'Pilih akun kategori beban yang aktif.');
+        abort_unless($payment['active'] && $payment['kind'] === 'asset', 422, 'Pilih akun sumber dana kas/bank (aset) yang aktif.');
+        abort_if($expense['id'] === $payment['id'], 422, 'Akun beban dan sumber dana harus berbeda.');
+
+        return $this->journal($u, $org, [
+            'period_id' => $v['period_id'],
+            'number' => $v['number'],
+            'posted_on' => $v['posted_on'],
+            'debits' => [$expense['id'] => $v['amount']],
+            'credits' => [$payment['id'] => $v['amount']],
+            'evidence' => $v['evidence'],
+            'note' => $v['note'],
+        ]);
+    }
+
     public function journal(User $u, string $org, array $v): array
     {
         $this->periodFor($org, $v['period_id'], $v['posted_on']);
@@ -76,6 +96,9 @@ final class GeneralLedger
         $j = $this->row('accounting_journals', $org, $v['id']);
         abort_unless($j['version'] === $v['version'] && $j['status'] === 'draft', 409, 'Versi/status jurnal berubah.');
         abort_if($j['created_by'] === $u->id, 403, 'Jurnal wajib ditinjau pengelola lain.');
+        if ($v['decision'] === 'post') {
+            app(ApprovalPolicyService::class)->assertWithinLimit($u, $org, 'expense', (int) $j['total_amount']);
+        }
         $this->periodFor($org, $j['period_id'], $j['posted_on']);
         $status = $v['decision'] === 'post' ? 'posted' : 'rejected';
         DB::table('accounting_journals')->where('id', $j['id'])->update(['status' => $status, 'version' => $j['version'] + 1, 'reviewed_by' => $u->id, 'reviewed_at' => now(), 'note' => $v['note'], 'updated_at' => now()]);

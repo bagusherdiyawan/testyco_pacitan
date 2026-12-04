@@ -23,6 +23,13 @@ class StockControlRepository {
       (await PagedRecords(
         api,
       ).load('${_store(store)}/processes')).map(StockProcess.fromJson).toList();
+  Future<List<Map<String, dynamic>>> repackProducts(String store) async {
+    final res = await api.request('GET', '${_store(store)}/repack-products');
+    return (res['data'] as List? ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+  }
+
   Future<void> post(String path, Map<String, dynamic> body) async {
     await api.request('POST', path, body);
   }

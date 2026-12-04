@@ -36,6 +36,16 @@ final class InventoryServiceProvider extends ServiceProvider
             Route::get('stores/{store}/inventory/control-context', [$control, 'context']);
             Route::get('stores/{store}/inventory/processes', [$control, 'processes']);
             Route::post('stores/{store}/inventory/processes', [$control, 'process']);
+            Route::get('stores/{store}/inventory/repack-products', [$control, 'repackProducts']);
+            Route::post('stores/{store}/inventory/repack', [$control, 'repack']);
+            Route::get('stores/{store}/inventory/releases', [$control, 'releasesList']);
+            Route::post('stores/{store}/inventory/releases', [$control, 'releaseStock']);
+            Route::get('stores/{store}/utilities', [$control, 'utilitiesList']);
+            Route::post('stores/{store}/utilities', [$control, 'recordUtility']);
+            Route::get('organizations/{organization}/inventory/transfers', [$control, 'transfersList']);
+            Route::post('organizations/{organization}/inventory/transfers', [$control, 'sendTransfer']);
+            Route::post('organizations/{organization}/inventory/transfers/{transfer}/receive', [$control, 'receiveTransfer']);
+            Route::get('organizations/{organization}/inventory/expiring-soon', [$control, 'expiringSoon']);
             Route::get('stores/{store}/inventory/counts', [$control, 'counts']);
             Route::post('stores/{store}/inventory/counts', [$control, 'propose']);
             Route::post('inventory/counts/{count}/{action}', [$control, 'review'])->where('action', 'approve|reject|cancel');

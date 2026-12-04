@@ -1,2 +1,13 @@
 @props(['batch'])
-<dl class="stock-balances"><dt>Utuh (biji di kemasan)</dt><dd>{{ $batch['usable_pieces'] }}</dd><dt>Beku terbuka</dt><dd>{{ $batch['opened_pieces'] ?? 0 }}</dd><dt>Siap jual</dt><dd>{{ $batch['ready_pieces'] ?? 0 }}</dd><dt>Karantina</dt><dd>{{ $batch['quarantined_pieces'] }}</dd><dt>Susut kumulatif</dt><dd>{{ $batch['waste_pieces'] ?? 0 }}</dd><dt>Revisi stok</dt><dd>{{ $batch['stock_revision'] ?? 0 }}</dd></dl>
+<div class="balance-chips">
+    <span class="balance-chip is-info">Utuh (biji di kemasan): <strong>{{ $batch['usable_pieces'] }}</strong></span>
+    <span class="balance-chip is-warning">Beku terbuka: <strong>{{ $batch['opened_pieces'] ?? 0 }}</strong></span>
+    <span class="balance-chip is-success">Siap jual: <strong>{{ $batch['ready_pieces'] ?? 0 }}</strong></span>
+    @if(($batch['quarantined_pieces'] ?? 0) > 0)
+        <span class="balance-chip is-danger">Karantina: <strong>{{ $batch['quarantined_pieces'] }}</strong></span>
+    @else
+        <span class="balance-chip">Karantina: <strong>0</strong></span>
+    @endif
+    <span class="balance-chip">Susut kumulatif: <strong>{{ $batch['waste_pieces'] ?? 0 }}</strong></span>
+    <span class="balance-chip">Revisi stok: <strong>{{ $batch['stock_revision'] ?? 0 }}</strong></span>
+</div>

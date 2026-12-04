@@ -14,6 +14,7 @@ use App\Modules\Partnership\PartnershipServiceProvider;
 use App\Modules\Promotions\PromotionsServiceProvider;
 use App\Modules\Reliability\ReliabilityServiceProvider;
 use App\Modules\Reporting\ReportingServiceProvider;
+use App\Modules\RetailFrozen\RetailFrozenServiceProvider;
 use App\Modules\Sales\SalesServiceProvider;
 use App\Modules\Shifts\ShiftsServiceProvider;
 use App\Modules\Workspace\WorkspaceServiceProvider;
@@ -34,6 +35,7 @@ return ['providers' => [
     BillingServiceProvider::class,
     CommercialServiceProvider::class,
     ReportingServiceProvider::class,
+    RetailFrozenServiceProvider::class,
     ReliabilityServiceProvider::class,
     WorkspaceServiceProvider::class,
 ]];

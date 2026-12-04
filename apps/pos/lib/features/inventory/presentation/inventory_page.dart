@@ -63,83 +63,117 @@ class _InventoryPageState extends State<InventoryPage> {
           ],
         ),
       ),
-      TextButton.icon(
-        icon: const Icon(Icons.notifications_outlined),
-        label: const Text('Stok minimum dan peringatan'),
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => StockMinimumPage(
-              repository: widget.repository,
-              storeId: widget.storeId,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Card(
+          color: const Color(0xFFFEF2F2),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Alur stok dimsum: Utuh (segel) → Buka kemasan → Kukus (Siap jual)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Buka kemasan dan kukus dulu di "Pengolahan dan opname" agar produk bisa dijual eceran di POS. Masa simpan siap jual mengikuti SOP.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
             ),
           ),
         ),
       ),
-      TextButton.icon(
-        icon: const Icon(Icons.event_outlined),
-        label: const Text('Telusuri kedaluwarsa batch'),
-        onPressed: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => BatchExpirySearchPage(
-              repository: BatchExpiryRepository(widget.repository.api),
-              store: widget.storeId,
-            ),
-          ),
-        ),
-      ),
-      if (widget.canControl)
-        TextButton.icon(
-          icon: const Icon(Icons.history),
-          label: const Text('Riwayat pergerakan stok'),
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => StockLedgerHistoryPage(
-                repository: StockLedgerRepository(widget.repository.api),
-                store: widget.storeId,
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (widget.canControl)
+              FilledButton.icon(
+                icon: const Icon(Icons.edit_note),
+                label: const Text('Pengolahan dan opname'),
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => StockControlPage(
+                        repository: StockControlRepository(
+                          widget.repository.api,
+                        ),
+                        storeId: widget.storeId,
+                      ),
+                    ),
+                  );
+                  if (mounted) {
+                    _reload();
+                  }
+                },
               ),
-            ),
-          ),
-        ),
-      if (widget.canIntake)
-        TextButton.icon(
-          icon: const Icon(Icons.add_box_outlined),
-          label: const Text('Penerimaan awal gudang'),
-          onPressed: () async {
-            await Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) => WarehouseIntakePage(
-                  repository: WarehouseIntakeRepository(widget.repository.api),
-                  store: widget.storeId,
+            if (widget.canIntake)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_box_outlined),
+                label: const Text('Penerimaan awal gudang'),
+                onPressed: () async {
+                  await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => WarehouseIntakePage(
+                        repository: WarehouseIntakeRepository(
+                          widget.repository.api,
+                        ),
+                        store: widget.storeId,
+                      ),
+                    ),
+                  );
+                  if (mounted) {
+                    _reload();
+                  }
+                },
+              ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.notifications_outlined),
+              label: const Text('Stok minimum dan peringatan'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => StockMinimumPage(
+                    repository: widget.repository,
+                    storeId: widget.storeId,
+                  ),
                 ),
               ),
-            );
-            if (mounted) {
-              _reload();
-            }
-          },
-        ),
-      if (widget.canControl)
-        TextButton.icon(
-          icon: const Icon(Icons.edit_note),
-          label: const Text('Pengolahan dan opname'),
-          onPressed: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => StockControlPage(
-                  repository: StockControlRepository(widget.repository.api),
-                  storeId: widget.storeId,
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.event_outlined),
+              label: const Text('Telusuri kedaluwarsa batch'),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => BatchExpirySearchPage(
+                    repository: BatchExpiryRepository(widget.repository.api),
+                    store: widget.storeId,
+                  ),
                 ),
               ),
-            );
-            if (mounted) {
-              _reload();
-            }
-          },
-        ),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Text(
-          'Pengolahan dan opname tersedia bagi petugas berwenang melalui tombol kontrol stok atau web. Masa simpan siap jual mengikuti SOP, bukan tanggal kedaluwarsa kemasan.',
+            ),
+            if (widget.canControl)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.history),
+                label: const Text('Riwayat pergerakan stok'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => StockLedgerHistoryPage(
+                      repository: StockLedgerRepository(widget.repository.api),
+                      store: widget.storeId,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
       Expanded(

@@ -17,6 +17,6 @@ final class Product extends Model
 
     protected function casts(): array
     {
-        return ['active' => 'boolean', 'pack_size' => 'integer', 'portion_size' => 'integer', 'wholesale_price' => 'integer', 'retail_price' => 'integer'];
+        return ['active' => 'boolean', 'pack_size' => 'integer', 'portion_size' => 'integer', 'wholesale_price' => 'integer', 'retail_price' => 'integer', 'channel_prices' => 'array'];
     }
 }

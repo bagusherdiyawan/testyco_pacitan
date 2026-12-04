@@ -41,8 +41,8 @@ final class ErpAccess
         if ($this->manager($u, $org)) {
             return;
         }
-        abort_unless(in_array($action, ['production', 'complete', 'production_cancel'], true), 403);
-        $store = $action === 'production' ? ($v['store_id'] ?? '') : Production::where('organization_id', $org)->findOrFail($v['id'])->store_id;
+        abort_unless(in_array($action, ['production', 'complete', 'production_cancel', 'quick_production'], true), 403);
+        $store = in_array($action, ['production', 'quick_production'], true) ? ($v['store_id'] ?? '') : Production::where('organization_id', $org)->findOrFail($v['id'])->store_id;
         $this->operator($u, $org, $store);
     }
 

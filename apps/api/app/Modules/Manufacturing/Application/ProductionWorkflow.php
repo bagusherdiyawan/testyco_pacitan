@@ -16,6 +16,7 @@ use App\Modules\Materials\Application\MaterialLedger;
 use App\Modules\Materials\Domain\Quantity;
 use App\Modules\Materials\Infrastructure\Material;
 use App\Modules\Materials\Infrastructure\MaterialLot;
+use App\Shared\Domain\Proportion;
 use App\Shared\Domain\Rupiah;
 
 final class ProductionWorkflow
@@ -84,6 +85,7 @@ final class ProductionWorkflow
         $semi = $recipe['output_kind'] === 'material';
         $snapshot = $recipe['product_snapshot'];
         $goodQuantity = $failedQuantity = null;
+        $outputPlans = [];
         if ($semi) {
             $material = Material::where('organization_id', $org)->where('active', true)->lockForUpdate()->findOrFail($recipe['output_material_id']);
             abort_unless($material->unit === $recipe['yield_unit'], 409, 'Satuan hasil berubah.');
@@ -95,9 +97,35 @@ final class ProductionWorkflow
             $product = Product::where('organization_id', $org)->where('active', true)->lockForUpdate()->findOrFail($snapshot['id']);
             abort_unless($product->pack_size === $snapshot['pack_size'] && $product->condition === $snapshot['condition'] && ! BundlePricing::recipe($product->id), 409, 'Konversi/kondisi produk berubah. Buat rencana baru.');
             abort_unless(isset($v['good_packs'],$v['failed_pieces']), 422, 'Isi hasil baik dan gagal.');
-            $hasOutput = $v['good_packs'] > 0;
+            if ($v['good_packs'] > 0) {
+                abort_if(InventoryBatch::where('store_id', $p->store_id)->where('product_id', $product->id)->where('batch_code', $v['batch_code'])->where('pack_size', $snapshot['pack_size'])->exists(), 409, 'Kode batch hasil sudah digunakan.');
+                $outputPlans[] = [
+                    'product_id' => $product->id,
+                    'snapshot' => $snapshot,
+                    'batch_code' => $v['batch_code'],
+                    'good_packs' => (int) $v['good_packs'],
+                    'pieces' => (int) $v['good_packs'] * (int) $snapshot['pack_size'],
+                ];
+            }
+            foreach ($v['extra_outputs'] ?? [] as $extraProdId => $extraPacks) {
+                if ($extraPacks === null || $extraPacks === '' || (int) $extraPacks <= 0) {
+                    continue;
+                }
+                $ep = Product::where('organization_id', $org)->where('active', true)->lockForUpdate()->findOrFail($extraProdId);
+                abort_if(BundlePricing::recipe($ep->id), 422, 'Paket POS bukan hasil produksi fisik.');
+                $epSnap = $ep->only(['id', 'sku', 'name', 'condition', 'pack_size']);
+                $epCode = $ep->id === $product->id ? $v['batch_code'] : $v['batch_code'].'-'.$ep->sku;
+                abort_if(InventoryBatch::where('store_id', $p->store_id)->where('product_id', $ep->id)->where('batch_code', $epCode)->where('pack_size', $ep->pack_size)->exists(), 409, 'Kode batch hasil tambahan sudah digunakan.');
+                $outputPlans[] = [
+                    'product_id' => $ep->id,
+                    'snapshot' => $epSnap,
+                    'batch_code' => $epCode,
+                    'good_packs' => (int) $extraPacks,
+                    'pieces' => (int) $extraPacks * (int) $ep->pack_size,
+                ];
+            }
+            $hasOutput = count($outputPlans) > 0;
             $hasFailure = $v['failed_pieces'] > 0;
-            abort_if(InventoryBatch::where('store_id', $p->store_id)->where('product_id', $product->id)->where('batch_code', $v['batch_code'])->where('pack_size', $snapshot['pack_size'])->exists(), 409, 'Kode batch hasil sudah digunakan.');
         }
         abort_unless($v['expires_on'] >= $v['produced_on'] && ($hasOutput || $hasFailure), 422, 'Tanggal/hasil produksi tidak valid.');
         $allocations = [];
@@ -140,14 +168,41 @@ final class ProductionWorkflow
         $operating = Rupiah::add($v['labor_cost'], $v['overhead_cost']);
         $total = Rupiah::add($goods, $operating);
         $batch = $outputLot = null;
+        $recordedOutputs = [];
+        $totalOutputPieces = 0;
         if ($hasOutput && ! $semi) {
-            $batch = $this->stock->credit($org, $p->store_id, $snapshot, $v['batch_code'], $v['expires_on'], $v['good_packs'], $u->id, 'production_output', $p->id, 'quarantined', $v['note'], $total);
+            $totalOutputPieces = array_sum(array_column($outputPlans, 'pieces'));
+            $allocatedSum = 0;
+            $lastIdx = count($outputPlans) - 1;
+            foreach ($outputPlans as $idx => $plan) {
+                $allocCost = $idx === $lastIdx
+                    ? ($total - $allocatedSum)
+                    : Proportion::floor($total, $plan['pieces'], $totalOutputPieces);
+                $allocatedSum = Rupiah::add($allocatedSum, $allocCost);
+                $sourceId = $idx === 0 ? $p->id : $p->id.':'.$idx;
+                $createdBatch = $this->stock->credit($org, $p->store_id, $plan['snapshot'], $plan['batch_code'], $v['expires_on'], $plan['good_packs'], $u->id, 'production_output', $sourceId, 'quarantined', $v['note'], $allocCost);
+                if ($batch === null) {
+                    $batch = $createdBatch;
+                }
+                $recordedOutputs[] = [
+                    'product_id' => $plan['product_id'],
+                    'sku' => $plan['snapshot']['sku'],
+                    'name' => $plan['snapshot']['name'],
+                    'pack_size' => (int) $plan['snapshot']['pack_size'],
+                    'batch_id' => $createdBatch['id'],
+                    'batch_code' => $plan['batch_code'],
+                    'good_packs' => $plan['good_packs'],
+                    'pieces' => $plan['pieces'],
+                    'allocated_cost' => $allocCost,
+                    'unit_cost_floor_idr' => $plan['pieces'] > 0 ? intdiv($allocCost, $plan['pieces']) : 0,
+                ];
+            }
         }
         if ($hasOutput && $semi) {
             $outputLot = MaterialLot::create(['organization_id' => $org, 'store_id' => $p->store_id, 'material_id' => $material->id, 'material_name' => $material->name, 'unit' => $material->unit, 'batch_code' => $v['batch_code'], 'received_on' => $v['produced_on'], 'expires_on' => $v['expires_on'], 'provenance' => ['source' => 'production', 'production_id' => $p->id], 'evidence' => $v['cost_evidence'], 'usable_quantity' => 0, 'quarantined_quantity' => 0, 'waste_quantity' => 0, 'remaining_value' => 0, 'stock_revision' => 0, 'blocked' => false]);
             $outputLot = $this->materials->apply($outputLot, $u->id, ['quarantined' => $goodQuantity], $total, 'production_output', $p->id, $v['note']);
         }
-        $p->fill(['status' => $hasOutput ? 'awaiting_quality' : 'failed', 'version' => $p->version + 1, 'batch_code' => $v['batch_code'], 'produced_on' => $v['produced_on'], 'expires_on' => $v['expires_on'], 'good_packs' => $semi ? null : $v['good_packs'], 'failed_pieces' => $semi ? null : $v['failed_pieces'], 'good_quantity' => $goodQuantity, 'failed_quantity' => $failedQuantity, 'output_batch_id' => $batch['id'] ?? null, 'output_material_lot_id' => $outputLot?->id, 'allocations' => $allocations, 'completed_by' => $u->id, 'costs' => app(ProductionCosts::class)->calculate($goods, $v['labor_cost'], $v['overhead_cost'], $v['cost_evidence'], $semi ? null : $v['good_packs'] * $snapshot['pack_size'], $goodQuantity, $semi ? $material->unit : 'pcs'), 'note' => $v['note']]);
+        $p->fill(['status' => $hasOutput ? 'awaiting_quality' : 'failed', 'version' => $p->version + 1, 'batch_code' => $v['batch_code'], 'produced_on' => $v['produced_on'], 'expires_on' => $v['expires_on'], 'good_packs' => $semi ? null : $v['good_packs'], 'failed_pieces' => $semi ? null : $v['failed_pieces'], 'good_quantity' => $goodQuantity, 'failed_quantity' => $failedQuantity, 'output_batch_id' => $batch['id'] ?? null, 'output_material_lot_id' => $outputLot?->id, 'outputs' => $recordedOutputs ?: null, 'allocations' => $allocations, 'completed_by' => $u->id, 'costs' => app(ProductionCosts::class)->calculate($goods, $v['labor_cost'], $v['overhead_cost'], $v['cost_evidence'], $semi ? null : $totalOutputPieces, $goodQuantity, $semi ? $material->unit : 'pcs'), 'note' => $v['note']]);
         $p->save();
         app(AutomaticPosting::class)->record($org, $u->id, 'production_consumption', $p->id, $v['produced_on'], [['wip', 'raw', $goods]], $v['cost_evidence']);
         $destination = $hasOutput ? ($semi ? 'raw' : 'finished') : 'loss';

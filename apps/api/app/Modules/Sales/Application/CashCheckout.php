@@ -22,6 +22,7 @@ use App\Modules\Shifts\Application\PosAccess;
 use App\Modules\Shifts\Application\ShiftBook;
 use App\Modules\Shifts\Infrastructure\CashShift;
 use App\Shared\Application\Operations;
+use App\Shared\Domain\Proportion;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -44,7 +45,7 @@ final class CashCheckout
     /** Packaging and cutlery are deducted in the checkout transaction; a shortage never blocks the sale. */
     private function consumeSupplies(Sale $sale, array $items, ?string $serviceType, int $actor): array
     {
-        if (! $serviceType || ! app()->getProvider(ConsumablesServiceProvider::class)) {
+        if (! app()->getProvider(ConsumablesServiceProvider::class)) {
             return [];
         }
 
@@ -64,13 +65,18 @@ final class CashCheckout
             $shift = $this->shifts->lockOwned($user, $store, $v['shift_id']);
             $this->shifts->assertOpen($shift);
             abort_if(SaleIntent::where('cash_shift_id', $shift->id)->where('status', 'pending')->count() >= 20, 409, 'Selesaikan atau batalkan draft lama (maksimal 20 draft aktif).');
-            $snapshot = $this->pricing->snapshot($s->organization_id, $v['lines'], true);
+            $channel = (string) ($v['channel'] ?? 'direct');
+            $commissionBps = $channel === 'direct' ? 0 : (int) ($v['platform_commission_bps'] ?? 0);
+            $snapshot = $this->pricing->snapshot($s->organization_id, $v['lines'], true, $channel);
             $this->stock->inspect($store, $this->flatten($snapshot['items']));
             $voucher = $this->vouchers->quote($s->organization_id, $store, $snapshot['items'], $v['voucher_code'] ?? null, true);
             $gross = $snapshot['total_amount'];
             $discount = $voucher['discount_amount'] ?? 0;
-            $snapshot['total_amount'] = $gross - $discount;
-            $intent = SaleIntent::create(['subtotal' => $gross, 'discount_amount' => $discount, 'voucher_snapshot' => $voucher, 'organization_id' => $s->organization_id, 'store_id' => $store, 'cash_shift_id' => $shift->id, 'cashier_id' => $user->id, 'status' => 'pending', 'service_type' => $v['service_type'] ?? null, ...$snapshot]);
+            $finalTotal = $gross - $discount;
+            $commissionAmount = $commissionBps > 0 ? Proportion::floor($finalTotal, $commissionBps, 10000) : 0;
+            $netSettlement = $finalTotal - $commissionAmount;
+            $snapshot['total_amount'] = $finalTotal;
+            $intent = SaleIntent::create(['subtotal' => $gross, 'discount_amount' => $discount, 'modifiers_total' => $snapshot['modifiers_total'] ?? 0, 'channel' => $channel, 'platform_commission_bps' => $commissionBps, 'platform_commission_amount' => $commissionAmount, 'net_settlement_amount' => $netSettlement, 'voucher_snapshot' => $voucher, 'organization_id' => $s->organization_id, 'store_id' => $store, 'cash_shift_id' => $shift->id, 'cashier_id' => $user->id, 'status' => 'pending', 'service_type' => $v['service_type'] ?? null, ...$snapshot]);
             Audit::record($user->id, $s->organization_id, 'sale.intent_created', $intent->id, null, ['shift_id' => $shift->id, 'total_amount' => $intent->total_amount]);
 
             return $intent->toArray();
@@ -105,31 +111,66 @@ final class CashCheckout
             $shift = $this->shifts->lockOwned($user, $s->id, $initial->cash_shift_id);
             $intent = SaleIntent::lockForUpdate()->findOrFail($id);
             $method = $v['payment_method'];
-            $cash = $method === 'cash' ? (int) ($v['cash_received'] ?? 0) : 0;
-            $reference = $method === 'cash' ? null : $v['payment_reference'];
+            $splitLegs = [];
+            $cash = 0;
+            $cashApplied = 0;
+            $reference = null;
+            if ($method === 'split') {
+                $rawLegs = $v['payments'] ?? [];
+                abort_unless(is_array($rawLegs) && count($rawLegs) >= 2, 422, 'Split payment wajib minimal 2 metode pembayaran.');
+                $nonCashSum = 0;
+                foreach ($rawLegs as $leg) {
+                    $lm = (string) $leg['method'];
+                    $la = (int) $leg['amount'];
+                    abort_unless($la > 0, 422, 'Nominal setiap bagian pembayaran harus > 0.');
+                    if ($lm === 'cash') {
+                        $cash += $la;
+                        $splitLegs[] = ['method' => 'cash', 'amount' => $la];
+                    } else {
+                        $ref = trim((string) ($leg['reference'] ?? ''));
+                        abort_unless(($leg['verified'] ?? false) === true && $ref !== '', 422, 'Setiap bagian non-tunai wajib bukti referensi & verifikasi manual.');
+                        abort_if(Sale::where('organization_id', $s->organization_id)->where('payment_method', $lm)->where('payment_reference', $ref)->exists(), 409, 'Referensi pembayaran telah digunakan.');
+                        $nonCashSum += $la;
+                        $splitLegs[] = ['method' => $lm, 'amount' => $la, 'reference' => $ref, 'verified' => true];
+                    }
+                }
+                abort_if($nonCashSum > $intent->total_amount, 422, 'Total bagian non-tunai melebihi tagihan.');
+                $neededCash = $intent->total_amount - $nonCashSum;
+                abort_unless($cash >= $neededCash, 422, 'Total split payment kurang dari tagihan.');
+                $cashApplied = $neededCash;
+                $reference = implode('+', array_filter(array_column($splitLegs, 'reference')));
+            } elseif ($method === 'cash') {
+                $cash = (int) ($v['cash_received'] ?? 0);
+                $cashApplied = $intent->total_amount;
+            } else {
+                $reference = $v['payment_reference'];
+            }
             if ($intent->status === 'paid') {
                 $sale = Sale::where('sale_intent_id', $id)->firstOrFail();
-                abort_unless($sale->cash_received === $cash && $sale->payment_method === $method && $sale->payment_reference === $reference && ($method === 'cash' || (($v['verified'] ?? false) === true && (int) ($v['verified_amount'] ?? -1) === $sale->total_amount)), 409, 'Draft sudah dibayar dengan nominal berbeda.');
+                abort_unless($sale->cash_received === $cash && $sale->payment_method === $method && $sale->payment_reference === $reference && (in_array($method, ['cash', 'split'], true) || (($v['verified'] ?? false) === true && (int) ($v['verified_amount'] ?? -1) === $sale->total_amount)), 409, 'Draft sudah dibayar dengan nominal berbeda.');
 
                 return $this->receipt($sale->id);
             }
             abort_unless($intent->status === 'pending', 409, 'Draft tidak dapat dibayar.');
             $this->shifts->assertOpen($shift);
-            $current = $this->pricing->snapshot($s->organization_id, $intent->items, true);
+            $current = $this->pricing->snapshot($s->organization_id, $intent->items, true, (string) ($intent->channel ?? 'direct'));
             abort_unless(hash_equals($intent->price_hash, $current['price_hash']), 409, 'Harga/konversi berubah. Batalkan draft dan tinjau ulang keranjang.');
             if ($method === 'cash') {
                 abort_unless($cash >= $intent->total_amount, 422, 'Uang tunai kurang dari total.');
-            } else {
+            } elseif ($method !== 'split') {
                 abort_unless(($v['verified'] ?? false) === true && (int) ($v['verified_amount'] ?? -1) === $intent->total_amount, 422, 'Periksa bukti pembayaran dan nominal persis secara manual.');
                 abort_if(Sale::where('organization_id', $s->organization_id)->where('payment_method', $method)->where('payment_reference', $reference)->exists(), 409, 'Referensi pembayaran telah digunakan.');
             }
             $voucher = $this->vouchers->quote($s->organization_id, $s->id, $current['items'], $intent->voucher_snapshot['code'] ?? null, true);
             abort_unless($voucher === $intent->voucher_snapshot, 409, 'Voucher/kuota berubah. Tinjau draft baru.');
-            $sale = new Sale(['organization_id' => $s->organization_id, 'store_id' => $s->id, 'cash_shift_id' => $shift->id, 'sale_intent_id' => $id, 'cashier_id' => $user->id, 'number' => 'POS-'.(string) Str::ulid(), 'store_name' => $s->name, 'store_address' => $s->address, 'cashier_name' => $user->name, 'status' => 'completed', 'currency' => 'IDR', 'version' => 1, 'voucher_snapshot' => $voucher, 'payment_reference' => $reference, 'payment_verified_by' => $method === 'cash' ? null : $user->id, 'payment_verified_at' => $method === 'cash' ? null : now(), 'payment_method' => $method, 'subtotal' => $intent->subtotal ?? $intent->total_amount, 'discount_amount' => $intent->discount_amount, 'total_amount' => $intent->total_amount, 'cash_received' => $cash, 'change_amount' => $method === 'cash' ? $cash - $intent->total_amount : 0, 'sold_at' => now()]);
+            $changeAmount = $method === 'cash'
+                ? $cash - $intent->total_amount
+                : ($method === 'split' ? max(0, $cash - $cashApplied) : 0);
+            $sale = new Sale(['organization_id' => $s->organization_id, 'store_id' => $s->id, 'cash_shift_id' => $shift->id, 'sale_intent_id' => $id, 'cashier_id' => $user->id, 'number' => 'POS-'.(string) Str::ulid(), 'store_name' => $s->name, 'store_address' => $s->address, 'cashier_name' => $user->name, 'status' => 'completed', 'currency' => 'IDR', 'version' => 1, 'voucher_snapshot' => $voucher, 'channel' => $intent->channel ?? 'direct', 'platform_commission_bps' => (int) ($intent->platform_commission_bps ?? 0), 'platform_commission_amount' => (int) ($intent->platform_commission_amount ?? 0), 'net_settlement_amount' => $intent->net_settlement_amount ?? $intent->total_amount, 'modifiers_total' => (int) ($intent->modifiers_total ?? 0), 'payments' => $splitLegs ?: null, 'payment_reference' => $reference, 'payment_verified_by' => $method === 'cash' ? null : $user->id, 'payment_verified_at' => $method === 'cash' ? null : now(), 'payment_method' => $method, 'subtotal' => $intent->subtotal ?? $intent->total_amount, 'discount_amount' => $intent->discount_amount, 'total_amount' => $intent->total_amount, 'cash_received' => $cash, 'change_amount' => $changeAmount, 'sold_at' => now()]);
             $sale->save();
             $lines = [];
             foreach ($intent->items as $index => $item) {
-                $lines[$index] = SaleLine::create(['sale_id' => $sale->id, 'discount_amount' => $voucher['line_discounts'][$item['product_id']] ?? 0, ...array_intersect_key($item, array_flip(['product_id', 'sku', 'name', 'condition', 'unit', 'quantity', 'pieces_per_unit', 'unit_price', 'line_total', 'recipe_snapshot']))]);
+                $lines[$index] = SaleLine::create(['sale_id' => $sale->id, 'discount_amount' => $voucher['line_discounts'][$item['product_id']] ?? 0, 'modifiers' => $item['modifiers'] ?? null, 'modifiers_total' => (int) ($item['modifiers_total'] ?? 0), 'item_note' => $item['item_note'] ?? null, ...array_intersect_key($item, array_flip(['product_id', 'sku', 'name', 'condition', 'unit', 'quantity', 'pieces_per_unit', 'unit_price', 'line_total', 'recipe_snapshot']))]);
             }
             $allocations = $this->stock->inspect($s->id, $this->flatten($intent->items, true), true, $user->id);
             foreach ($allocations as $a) {
@@ -141,7 +182,17 @@ final class CashCheckout
             $sale->forceFill(['service_type' => $intent->service_type, 'consumption' => $consumption ?: null])->save();
             app(ConsignmentAutomation::class)->guardSale($sale);
             app(PosAccounting::class)->sale($sale);
-            $this->shifts->recordSale($shift, $intent->total_amount, $method);
+            if ($method === 'split') {
+                if ($cashApplied > 0) {
+                    $this->shifts->recordSale($shift, $cashApplied, 'cash');
+                }
+                $nonCashApplied = $intent->total_amount - $cashApplied;
+                if ($nonCashApplied > 0) {
+                    $this->shifts->recordSale($shift, $nonCashApplied, 'qris_manual');
+                }
+            } else {
+                $this->shifts->recordSale($shift, $intent->total_amount, $method);
+            }
             if ($voucher) {
                 $this->vouchers->redeem($voucher, $sale->id);
             }

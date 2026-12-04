@@ -15,11 +15,13 @@ class _StockActionFormState extends State<StockActionForm> {
   final quantity = TextEditingController(),
       output = TextEditingController(),
       reason = TextEditingController();
-  String kind = 'stocktake', bucket = 'opened';
-  bool get processing => kind == 'open' || kind == 'cook';
+  String kind = 'stocktake', bucket = 'opened', conditionStatus = 'chiller_ok';
+  bool get processing =>
+      kind == 'open' || kind == 'cook' || kind == 'return_cooked';
   String get label => switch (kind) {
     'open' => 'Buka kemasan',
     'cook' => 'Kukus',
+    'return_cooked' => 'Kembalikan sisa kukus',
     'waste' => 'Ajukan susut',
     _ => 'Ajukan opname',
   };
@@ -41,9 +43,15 @@ class _StockActionFormState extends State<StockActionForm> {
           child: Text(
             'Batch ${b.code} · Revisi ${b.revision}\n${kind == 'open'
                 ? 'Kemasan'
+                : kind == 'return_cooked'
+                ? 'Kembali ke Stock Booth (biji)'
                 : processing
                 ? 'Input biji'
-                : 'Fisik tersisa ($bucket)'}: ${quantity.text}\n${kind == 'cook' ? 'Hasil aktual: ${output.text} biji\n' : ''}Alasan: ${reason.text}\n${processing ? 'Catat hanya proses yang benar-benar dilakukan.' : 'Pengajuan belum mengubah saldo sampai ditinjau pengguna lain.'}',
+                : 'Fisik tersisa ($bucket)'}: ${quantity.text}\n${kind == 'cook'
+                ? 'Hasil aktual: ${output.text} biji\n'
+                : kind == 'return_cooked'
+                ? 'Rusak / susut: ${output.text} biji ($conditionStatus)\n'
+                : ''}Alasan: ${reason.text}\n${processing ? 'Catat hanya proses yang benar-benar dilakukan.' : 'Pengajuan belum mengubah saldo sampai ditinjau pengguna lain.'}',
           ),
         ),
         actions: [
@@ -67,6 +75,7 @@ class _StockActionFormState extends State<StockActionForm> {
         quantity: quantity.text,
         output: output.text,
         reason: reason.text,
+        conditionStatus: conditionStatus,
       );
     } else {
       await widget.model.propose(
@@ -100,6 +109,7 @@ class _StockActionFormState extends State<StockActionForm> {
             ),
             DropdownButtonFormField<String>(
               key: const Key('stock-kind'),
+              isExpanded: true,
               initialValue: kind,
               decoration: const InputDecoration(labelText: 'Tindakan'),
               items: [
@@ -108,6 +118,14 @@ class _StockActionFormState extends State<StockActionForm> {
                   DropdownMenuItem(value: 'open', child: Text('Buka kemasan')),
                   DropdownMenuItem(value: 'cook', child: Text('Kukus')),
                 ],
+                if (b.ready > 0 && widget.model.context?.canProcess == true)
+                  const DropdownMenuItem(
+                    value: 'return_cooked',
+                    child: Text(
+                      'Kembalikan sisa kukus (Tutup Hari)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 if (widget.model.context?.canPropose == true) ...const [
                   DropdownMenuItem(
                     value: 'stocktake',
@@ -127,9 +145,10 @@ class _StockActionFormState extends State<StockActionForm> {
                     }
                   : null,
             ),
-            if (!processing)
+            if (!processing) ...[
               DropdownButtonFormField<String>(
                 key: const Key('stock-bucket'),
+                isExpanded: true,
                 initialValue: bucket,
                 decoration: const InputDecoration(
                   labelText: 'Keadaan yang dihitung',
@@ -153,20 +172,67 @@ class _StockActionFormState extends State<StockActionForm> {
                       })
                     : null,
               ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
+                child: Text(
+                  'Utuh = segel · Beku terbuka = kemasan dibuka · Siap jual = matang · Karantina = rusak/ditahan',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
+            if (kind == 'return_cooked')
+              DropdownButtonFormField<String>(
+                key: const Key('stock-condition-status'),
+                isExpanded: true,
+                initialValue: conditionStatus,
+                decoration: const InputDecoration(
+                  labelText: 'Kondisi sisa kukus',
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'chiller_ok',
+                    child: Text(
+                      'Layak simpan chiller (prioritas besok)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'damaged_waste',
+                    child: Text(
+                      'Tidak layak / rusak / basi (susut)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'mixed',
+                    child: Text(
+                      'Sebagian chiller & sebagian susut',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                onChanged: enabled
+                    ? (value) => setState(() => conditionStatus = value!)
+                    : null,
+              ),
             StockNumberField(
               key: const Key('stock-quantity'),
               label: kind == 'open'
                   ? 'Jumlah kemasan dibuka'
+                  : kind == 'return_cooked'
+                  ? 'Kembali ke Stock Booth (biji, boleh 0)'
                   : processing
                   ? 'Input biji beku terbuka'
                   : 'Jumlah fisik tersisa (biji)',
               controller: quantity,
               enabled: enabled,
             ),
-            if (kind == 'cook')
+            if (kind == 'cook' || kind == 'return_cooked')
               StockNumberField(
                 key: const Key('stock-output'),
-                label: 'Hasil aktual (biji, boleh 0)',
+                label: kind == 'return_cooked'
+                    ? 'Rusak / susut (biji, boleh 0)'
+                    : 'Hasil aktual (biji, boleh 0)',
                 controller: output,
                 enabled: enabled,
               ),

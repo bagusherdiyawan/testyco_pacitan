@@ -16,11 +16,11 @@ final class PartnershipServiceProvider extends ServiceProvider
             throw new \LogicException('Partnership requires Identity.');
         }
         Route::middleware(['web', ApiSession::class])->group(function () {
-            Route::get('/app/organizations/{organization}/contracts', [ContractController::class, 'index']);
+            // Essential private PDF attachment proxy
             Route::get('/app/organizations/{organization}/contracts/{contract}/attachment', [ContractController::class, 'attachment']);
-            Route::post('/app/organizations/{organization}/contracts', [ContractController::class, 'create']);
-            Route::post('/app/organizations/{organization}/contracts/retry', [ContractController::class, 'retry']);
-            Route::post('/app/organizations/{organization}/contracts/{contract}/{action}', [ContractController::class, 'decide'])->where('action', 'publish|withdraw|accept|reject');
+
+            // Clean redirect from legacy /app contracts UI path to Filament
+            Route::get('/app/organizations/{organization}/contracts', fn (string $organization) => redirect('/governance?organization='.urlencode($organization).'&tab=contracts'));
         });
     }
 }

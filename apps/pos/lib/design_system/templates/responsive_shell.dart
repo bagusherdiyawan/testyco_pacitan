@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/modules/feature_module.dart';
+import '../../features/home/presentation/quick_home_page.dart';
 import '../organisms/module_navigation.dart';
 
 class ResponsiveShell extends StatefulWidget {
@@ -30,7 +31,26 @@ class _ResponsiveShellState extends State<ResponsiveShell> {
         final tablet = constraints.maxWidth >= 720;
         final content = modules[index].buildPage();
         return Scaffold(
-          appBar: AppBar(title: Text(widget.title), actions: widget.actions),
+          appBar: AppBar(
+            title: Text(widget.title),
+            actions: [
+              if (modules.length > 1)
+                IconButton(
+                  tooltip: 'Beranda Tugas Cepat',
+                  icon: const Icon(Icons.dashboard_customize_outlined),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => QuickHomePage(
+                        storeName: widget.title,
+                        modules: modules,
+                        onSelectModule: (i) => setState(() => selected = i),
+                      ),
+                    ),
+                  ),
+                ),
+              ...?widget.actions,
+            ],
+          ),
           body: tablet && modules.length > 1
               ? Row(
                   children: [

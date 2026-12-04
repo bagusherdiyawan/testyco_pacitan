@@ -40,6 +40,26 @@ final class StockControl
             $safety = app(FoodSafety::class);
             $safety->lockCandidates($store, [$hint->product_id]);
             $batch = $this->batch($store, $v['batch_id'], (int) $v['expected_revision']);
+            if ($v['kind'] === 'return_cooked') {
+                $plan = StockTransformation::returnCooked((int) $v['return_pieces'], (int) $v['waste_pieces']);
+                abort_unless($batch->ready_pieces >= $plan->input, 409, 'Saldo Stock Kukus (siap jual) tidak mencukupi untuk pengembalian.');
+                $statusTag = match ($v['condition_status'] ?? null) {
+                    'chiller_ok' => '[Sisa kukus layak chiller — prioritas jual besok] ',
+                    'damaged_waste' => '[Sisa kukus rusak/basi — susut] ',
+                    'mixed' => '[Sisa kukus sebagian chiller & sebagian susut] ',
+                    default => '[Pengembalian sisa kukus akhir hari] ',
+                };
+                $reasonText = $statusTag.$v['reason'];
+                $before = $this->balances($batch);
+                $id = (string) Str::ulid();
+                $after = $this->ledger->apply($batch, $user->id, $plan->changes, 'inventory_return_cooked', $id, $reasonText);
+                $record = new InventoryProcess(['organization_id' => $s->organization_id, 'store_id' => $store, 'inventory_batch_id' => $batch->id, 'actor_id' => $user->id, 'kind' => 'return_cooked', 'pack_size' => $batch->pack_size, 'input_pieces' => $plan->input, 'output_pieces' => $plan->output, 'waste_pieces' => $plan->waste, 'reason' => $reasonText, 'before' => $before, 'after' => $this->balances($after), 'created_at' => now()]);
+                $record->id = $id;
+                $record->save();
+                Audit::record($user->id, $s->organization_id, 'inventory.processed', $id, $before, $record->toArray());
+
+                return $record->toArray();
+            }
             abort_unless($batch->condition === 'frozen', 422, 'Buka dan kukus tahap ini hanya untuk batch beku.');
             $plan = $v['kind'] === 'open' ? StockTransformation::open($batch->pack_size, (int) $v['quantity_packs']) : StockTransformation::cook((int) $v['input_pieces'], (int) $v['output_pieces']);
             app(FoodSafety::class)->assertEligible($batch, $v['kind'] === 'open' ? 'usable' : 'opened');

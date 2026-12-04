@@ -2,6 +2,8 @@ import 'dart:typed_data';
 import '../../printing/application/receipt_printer.dart';
 import '../../printing/presentation/receipt_print_page.dart';
 import 'package:flutter/material.dart';
+import '../../inventory/data/stock_control_repository.dart';
+import '../../inventory/presentation/stock_control_page.dart';
 import '../../catalog/domain/catalog_product.dart';
 import 'receipt_history_page.dart';
 import 'refund_page.dart';
@@ -14,9 +16,15 @@ import '../../../design_system/molecules/error_panel.dart';
 import '../../../design_system/organisms/sale_receipt.dart';
 
 class PosPage extends StatefulWidget {
-  const PosPage({required this.repository, required this.storeId, super.key});
+  const PosPage({
+    required this.repository,
+    required this.storeId,
+    this.canControlStock = false,
+    super.key,
+  });
   final PosRepository repository;
   final String storeId;
+  final bool canControlStock;
   @override
   State<PosPage> createState() => _PosPageState();
 }
@@ -214,6 +222,58 @@ class _PosPageState extends State<PosPage> {
     );
   }
 
+  ({int usable, int opened, int ready}) _stockTotals(String productId) {
+    var usable = 0;
+    var opened = 0;
+    var ready = 0;
+    for (final b in model.batches) {
+      if (b['product_id'] == productId) {
+        usable += (b['usable_pieces'] as int? ?? 0);
+        opened += (b['opened_pieces'] as int? ?? 0);
+        ready += (b['ready_pieces'] as int? ?? 0);
+      }
+    }
+    return (usable: usable, opened: opened, ready: ready);
+  }
+
+  Widget _stockBadge(CatalogProduct p) {
+    if (p.isBundle) {
+      return const SizedBox.shrink();
+    }
+    final s = _stockTotals(p.id);
+    final (String label, Color bg, Color fg) = s.ready > 0
+        ? ('Siap ${s.ready}', const Color(0xFFECFDF5), const Color(0xFF047857))
+        : s.opened > 0
+        ? (
+            'Terbuka ${s.opened}',
+            const Color(0xFFF0F9FF),
+            const Color(0xFF0369A1),
+          )
+        : s.usable > 0
+        ? (
+            'Utuh ${s.usable}',
+            const Color(0xFFFFFBEB),
+            const Color(0xFFB45309),
+          )
+        : ('Kosong', const Color(0xFFF1F5F9), const Color(0xFF64748B));
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
+      ),
+    );
+  }
+
   Widget productCard(CatalogProduct p) => Card(
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -238,7 +298,8 @@ class _PosPageState extends State<PosPage> {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 6),
+            _stockBadge(p),
+            const SizedBox(height: 4),
             Row(
               children: [
                 Expanded(
@@ -269,6 +330,11 @@ class _PosPageState extends State<PosPage> {
   );
 
   List<Widget> buildCatalogWidgets(double availableWidth) {
+    final needsPrep = model.products.any((p) {
+      if (p.isBundle) return false;
+      final s = _stockTotals(p.id);
+      return s.usable > 0 && s.opened == 0 && s.ready == 0;
+    });
     final items = model.filtered.where((p) {
       if (conditionFilter == 'frozen') return !p.isBundle && p.condition == 'frozen';
       if (conditionFilter == 'ready') return !p.isBundle && p.condition == 'ready';
@@ -299,6 +365,44 @@ class _PosPageState extends State<PosPage> {
       );
     }
     return [
+      if (needsPrep)
+        Card(
+          color: const Color(0xFFFFFBEB),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Sebagian produk masih kemasan utuh (segel). Buka kemasan atau kukus dulu agar bisa dijual eceran per biji/porsi.',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                if (widget.canControlStock) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: model.busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => StockControlPage(
+                                  repository: StockControlRepository(
+                                    widget.repository.api,
+                                  ),
+                                  storeId: widget.storeId,
+                                ),
+                              ),
+                            );
+                            if (mounted) await model.load();
+                          },
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Buka / Kukus Stok'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       TextField(
         decoration: const InputDecoration(
           labelText: 'Cari produk POS',
@@ -632,7 +736,17 @@ class _PosPageState extends State<PosPage> {
     padding: const EdgeInsets.all(16),
     children: [
       ...header(),
-      Text('Draft ${model.intent!['id']}'),
+      const SizedBox(height: 4),
+      Text(
+        'Ringkasan Tagihan',
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      Text(
+        'Draft ${model.intent!['id']}',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
       for (final item in model.intent!['items'] as List)
         ListTile(
           title: Text(item['name'] as String),

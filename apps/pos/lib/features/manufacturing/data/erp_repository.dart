@@ -12,6 +12,7 @@ class ErpRepository {
     'closings',
     'income_statement',
     'balance_sheet',
+    'cash_flow',
     'invoice_variances',
     'distribution_costs',
     'accounts',
@@ -31,6 +32,7 @@ class ErpRepository {
     'closings': 'Penutupan buku formal',
     'income_statement': 'Laporan laba rugi',
     'balance_sheet': 'Posisi keuangan',
+    'cash_flow': 'Laporan arus kas',
     'invoice_variances': 'Penyesuaian biaya invoice',
     'distribution_costs': 'Biaya historis distribusi',
     'cost_ledger': 'Jejak nilai / HPP batch',
@@ -38,6 +40,7 @@ class ErpRepository {
     'posting_events': 'Antrean jurnal sumber',
     'valuations': 'Review nilai saldo awal',
     'valuation_stock': 'Nilai persediaan produk',
+    'approval_policies': 'Batas nominal persetujuan',
     'operators': 'Izin operator ERP',
     'accounts': 'Akun buku besar',
     'periods': 'Periode pembukuan',
@@ -56,6 +59,10 @@ class ErpRepository {
     'trace': 'Jejak bahan ke produksi',
   };
   static const actions = {
+    'approval_policy',
+    'quick_purchase',
+    'quick_production',
+    'sync_journals',
     'consignor_enable',
     'consignor_retry',
     'consignor_dispose',
@@ -77,6 +84,7 @@ class ErpRepository {
     'operator_grant',
     'account',
     'accounting_period',
+    'expense',
     'journal',
     'journal_decide',
     'journal_reverse',
@@ -85,6 +93,7 @@ class ErpRepository {
     'material_configure',
     'supplier',
     'purchase',
+    'purchase_edit',
     'purchase_decide',
     'receive',
     'payment_reverse',
@@ -167,6 +176,7 @@ class ErpRepository {
           'production',
           'complete',
           'production_cancel',
+          'quick_production',
         }.contains(f['operation'])) {
           throw const FormatException('Tindakan operator ERP tidak cocok.');
         }

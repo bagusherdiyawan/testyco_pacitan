@@ -170,11 +170,14 @@ class LedgerExportWebTest extends TestCase
             CarbonImmutable::setTestNow();
         }
         $p = [...$this->payload([$this->row()]), 'total' => 201, 'per_page' => 100, 'current_page' => 2];
-        $this->fake(['*' => Http::response($p)]);
-        $q = ['from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'batch_id' => self::BATCH, 'q' => 'OLD8', 'page' => 2, 'token' => 'attacker'];
-        $r = $this->withSession([...$this->auth(), '_old_input' => ['q' => 'unrelated']])->get('/app/stores/S1/inventory/ledger?'.http_build_query($q))->assertOk();
-        preg_match('/href="([^\"]*\/ledger\/export\?[^\"]*)"/', $r->getContent(), $matches);
+        $this->fake([
+            '*/stores' => Http::response(['data' => [['id' => 'S1', 'name' => 'Store 1', 'active' => true]]]),
+            '*' => Http::response($p),
+        ]);
+        $q = ['store' => 'S1', 'from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'batch_id' => self::BATCH, 'page' => 2, 'token' => 'attacker'];
+        $r = $this->withSession([...$this->auth(), '_old_input' => ['q' => 'unrelated']])->get('/stock-ledger?'.http_build_query($q))->assertOk();
+        preg_match('/href="([^"]*\/ledger\/export\?[^"]*)"/', $r->getContent(), $matches);
         parse_str(parse_url(html_entity_decode($matches[1]), PHP_URL_QUERY), $filters);
-        $this->assertSame(['from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'batch_id' => self::BATCH, 'q' => 'OLD8'], $filters);
+        $this->assertSame(['from_day' => '2026-10-30', 'to_day' => '2026-10-31', 'batch_id' => self::BATCH], $filters);
     }
 }

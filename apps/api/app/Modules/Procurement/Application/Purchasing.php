@@ -4,6 +4,7 @@ namespace App\Modules\Procurement\Application;
 
 use App\Models\User;
 use App\Modules\Accounting\Application\AutomaticPosting;
+use App\Modules\Manufacturing\Application\ApprovalPolicyService;
 use App\Modules\Manufacturing\Application\ErpAccess;
 use App\Modules\Materials\Application\MaterialLedger;
 use App\Modules\Materials\Domain\Quantity;
@@ -20,13 +21,10 @@ final class Purchasing
 {
     public function __construct(private ErpAccess $access, private MaterialLedger $ledger) {}
 
-    public function create(User $u, string $org, array $v): array
+    private function buildLines(string $org, array $v): array
     {
-        $this->access->store($u, $org, $v['store_id']);
-        Supplier::where('organization_id', $org)->findOrFail($v['supplier_id']);
-        abort_if(Purchase::where('organization_id', $org)->where('number', $v['number'])->exists(), 409, 'Nomor pembelian sudah digunakan.');
         $lines = [];
-        $total = 0;
+        $subtotal = 0;
         foreach ($v['quantities'] as $id => $input) {
             if ($input === null || $input === '') {
                 continue;
@@ -35,18 +33,67 @@ final class Purchasing
             $quantity = Quantity::parse($input, $m->unit);
             $amount = $v['amounts'][$id] ?? null;
             abort_unless(is_int($amount) && $amount >= 0 && $amount <= Rupiah::LIMIT, 422, 'Isi total harga per baris secara eksplisit.');
-            $total = Rupiah::add($total, $amount);
-            $lines[$id] = ['material_id' => $id, 'name' => $m->name, 'unit' => $m->unit, 'quantity' => $quantity, 'received_quantity' => 0, 'amount' => $amount, 'received_amount' => 0];
+            $subtotal = Rupiah::add($subtotal, $amount);
+            $lines[$id] = ['material_id' => $id, 'name' => $m->name, 'unit' => $m->unit, 'quantity' => $quantity, 'received_quantity' => 0, 'base_amount' => $amount, 'allocated_additional_cost' => 0, 'amount' => $amount, 'received_amount' => 0];
         }
-        abort_unless(count($lines) > 0 && $v['due_on'] >= $v['ordered_on'], 422, 'Pembelian kosong atau tanggal tidak valid.');
+        $additional = (int) ($v['additional_cost'] ?? 0);
+        abort_unless($additional >= 0 && $additional <= Rupiah::LIMIT, 422, 'Biaya tambahan tidak valid.');
+        if ($additional > 0 && count($lines) > 0) {
+            $keys = array_keys($lines);
+            $lastKey = end($keys);
+            $distributed = 0;
+            foreach ($keys as $k) {
+                if ($k === $lastKey) {
+                    $share = $additional - $distributed;
+                } elseif ($subtotal > 0) {
+                    $share = Proportion::floor($additional, $lines[$k]['base_amount'], $subtotal);
+                } else {
+                    $share = intdiv($additional, count($keys));
+                }
+                $distributed = Rupiah::add($distributed, $share);
+                $lines[$k]['allocated_additional_cost'] = $share;
+                $lines[$k]['amount'] = Rupiah::add($lines[$k]['base_amount'], $share);
+            }
+        }
+        $total = Rupiah::add($subtotal, $additional);
 
-        return Purchase::create(['organization_id' => $org, 'store_id' => $v['store_id'], 'supplier_id' => $v['supplier_id'], 'number' => $v['number'], 'status' => 'draft', 'ordered_on' => $v['ordered_on'], 'due_on' => $v['due_on'], 'lines' => $lines, 'payments' => [], 'total_amount' => $total, 'received_amount' => 0, 'paid_amount' => 0, 'refunded_amount' => 0, 'credited_amount' => 0, 'version' => 1, 'created_by' => $u->id, 'note' => $v['note']])->toArray();
+        return [$lines, $total, $additional];
     }
 
-    public function decide(string $org, array $v): array
+    public function create(User $u, string $org, array $v): array
+    {
+        $this->access->store($u, $org, $v['store_id']);
+        $supplierId = ! empty($v['supplier_id']) ? (string) $v['supplier_id'] : null;
+        if ($supplierId !== null) {
+            Supplier::where('organization_id', $org)->findOrFail($supplierId);
+        }
+        abort_if(Purchase::where('organization_id', $org)->where('number', $v['number'])->exists(), 409, 'Nomor pembelian sudah digunakan.');
+        [$lines, $total, $additional] = $this->buildLines($org, $v);
+        abort_unless(count($lines) > 0 && $v['due_on'] >= $v['ordered_on'], 422, 'Pembelian kosong atau tanggal tidak valid.');
+
+        return Purchase::create(['organization_id' => $org, 'store_id' => $v['store_id'], 'supplier_id' => $supplierId, 'number' => $v['number'], 'status' => 'draft', 'ordered_on' => $v['ordered_on'], 'due_on' => $v['due_on'], 'lines' => $lines, 'payments' => [], 'total_amount' => $total, 'additional_cost' => $additional, 'additional_cost_note' => $v['additional_cost_note'] ?? null, 'cash_account' => $v['cash_account'] ?? null, 'received_amount' => 0, 'paid_amount' => 0, 'refunded_amount' => 0, 'credited_amount' => 0, 'version' => 1, 'created_by' => $u->id, 'note' => $v['note']])->toArray();
+    }
+
+    public function edit(User $u, string $org, array $v): array
+    {
+        $p = Purchase::where('organization_id', $org)->lockForUpdate()->findOrFail($v['id']);
+        abort_unless($p->version === $v['version'] && $p->status === 'draft' && $p->received_amount === 0, 409, 'Hanya draft pembelian yang belum diterima yang dapat diubah.');
+        $this->access->store($u, $org, $p->store_id);
+        [$lines, $total, $additional] = $this->buildLines($org, $v);
+        abort_unless(count($lines) > 0 && $v['due_on'] >= $p->ordered_on->format('Y-m-d'), 422, 'Pembelian kosong atau jatuh tempo sebelum tanggal pembelian.');
+        $p->fill(['due_on' => $v['due_on'], 'lines' => $lines, 'total_amount' => $total, 'additional_cost' => $additional, 'additional_cost_note' => $v['additional_cost_note'] ?? $p->additional_cost_note, 'cash_account' => $v['cash_account'] ?? $p->cash_account, 'note' => $v['note'], 'version' => $p->version + 1]);
+        $p->save();
+
+        return $p->toArray();
+    }
+
+    public function decide(User $u, string $org, array $v): array
     {
         $p = Purchase::where('organization_id', $org)->lockForUpdate()->findOrFail($v['id']);
         abort_unless($p->version === $v['version'] && ($v['decision'] === 'approve' ? $p->status === 'draft' : in_array($p->status, ['draft', 'approved'], true) && $p->received_amount === 0 && ! MaterialLot::where('purchase_id', $p->id)->exists()), 409, 'Versi/status pembelian berubah atau sudah diterima.');
+        if ($v['decision'] === 'approve') {
+            app(ApprovalPolicyService::class)->assertWithinLimit($u, $org, 'purchase', (int) $p->total_amount);
+        }
         $p->status = $v['decision'] === 'approve' ? 'approved' : 'cancelled';
         $p->version++;
         $p->note = $v['note'];
@@ -69,8 +116,13 @@ final class Purchasing
             $line = $lines[$m->id] ?? null;
             abort_unless($line && $line['unit'] === $m->unit && $line['quantity'] >= $line['received_quantity'] + $quantity, 409, 'Penerimaan melebihi sisa pembelian.');
             $newReceived = $line['received_quantity'] + $quantity;
-            $newValue = Proportion::floor($line['amount'], $newReceived, $line['quantity']);
-            $value = $newValue - $line['received_amount'];
+            if (isset($v['actual_amount']) && $v['actual_amount'] !== null) {
+                $value = (int) $v['actual_amount'];
+                $newValue = Rupiah::add($line['received_amount'], $value);
+            } else {
+                $newValue = Proportion::floor($line['amount'], $newReceived, $line['quantity']);
+                $value = $newValue - $line['received_amount'];
+            }
             $lines[$m->id]['received_quantity'] = $newReceived;
             $lines[$m->id]['received_amount'] = $newValue;
             $purchase->lines = $lines;
@@ -83,7 +135,8 @@ final class Purchasing
         abort_unless(! $m->expiry_required || isset($v['expires_on']), 422, 'Bahan ini wajib tanggal kedaluwarsa.');
         abort_if(isset($v['expires_on']) && $v['expires_on'] < $v['received_on'], 422, 'Kedaluwarsa sebelum penerimaan.');
         $lot = MaterialLot::create(['organization_id' => $org, 'store_id' => $v['store_id'], 'material_id' => $m->id, 'purchase_id' => $purchase?->id, 'material_name' => $m->name, 'unit' => $m->unit, 'batch_code' => $v['batch_code'], 'received_on' => $v['received_on'], 'expires_on' => $v['expires_on'] ?? null, 'provenance' => ['source' => $v['source'], 'reference' => $v['evidence']], 'evidence' => $v['evidence'], 'remaining_value' => 0, 'usable_quantity' => 0, 'quarantined_quantity' => 0, 'waste_quantity' => 0, 'stock_revision' => 0, 'blocked' => false]);
-        $lot = $this->ledger->apply($lot, $u->id, ['quarantined' => $quantity], $value, 'material_receipt', $lot->id, $v['note']);
+        $bucket = ($m->qc_required ?? true) ? 'quarantined' : 'usable';
+        $lot = $this->ledger->apply($lot, $u->id, [$bucket => $quantity], $value, 'material_receipt', $lot->id, $v['note']);
 
         return [...$lot->toArray(), 'version' => $lot->stock_revision];
     }
@@ -95,7 +148,7 @@ final class Purchasing
         $payments = $p->payments;
         abort_if(collect($payments)->contains('reference', $v['reference']), 409, 'Referensi pembayaran sudah dipakai.');
         $paymentId = (string) Str::ulid();
-        $payments[] = ['id' => $paymentId, 'actor_id' => $u->id, 'kind' => $v['kind'] ?? 'payment', 'amount' => $v['amount'], 'method' => $v['method'], 'reference' => $v['reference'], 'paid_on' => $v['paid_on'], 'note' => $v['note']];
+        $payments[] = ['id' => $paymentId, 'actor_id' => $u->id, 'kind' => $v['kind'] ?? 'payment', 'amount' => $v['amount'], 'method' => $v['method'], 'cash_account' => $v['cash_account'] ?? $p->cash_account ?? ($v['method'] === 'bank_transfer' ? 'bank' : 'kas_besar'), 'reference' => $v['reference'], 'paid_on' => $v['paid_on'], 'note' => $v['note']];
         $p->payments = $payments;
         if (($v['kind'] ?? 'payment') === 'supplier_refund') {
             $p->refunded_amount = Rupiah::add($p->refunded_amount, $v['amount']);

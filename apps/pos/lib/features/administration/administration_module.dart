@@ -9,6 +9,8 @@ import 'presentation/assets_page.dart';
 import 'presentation/billing_page.dart';
 import 'presentation/commercial_report_page.dart';
 import 'presentation/contracts_page.dart';
+import 'presentation/preorders_page.dart';
+import 'presentation/retail_frozen_page.dart';
 import 'presentation/vouchers_page.dart';
 
 class AdministrationModule implements FeatureModule {
@@ -86,48 +88,124 @@ class AdministrationHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = organization['id'] as String;
-    final pages = <String, Widget>{
-      if ((organization['type'] == 'center' &&
-              {'owner', 'admin'}.contains(organization['role'])) ||
-          (organization['type'] == 'partner' &&
-              organization['role'] == 'partner_lead'))
-        'Pembukuan dan jurnal otomatis': ErpPage(
-          repository: ErpRepository(api, id),
-          initialSection: 'posting',
-          financeOnly: organization['type'] != 'center',
+    final isCenterManager =
+        organization['type'] == 'center' &&
+        ['owner', 'admin'].contains(organization['role']);
+    final canBookkeep =
+        isCenterManager ||
+        (organization['type'] == 'partner' &&
+            organization['role'] == 'partner_lead');
+    final groups = <String, List<(String, String, IconData, Widget)>>{
+      'Operasional & Distribusi Harian': [
+        if (isCenterManager &&
+            const bool.fromEnvironment(
+              'FEATURE_MANUFACTURING',
+              defaultValue: true,
+            ))
+          (
+            'Bahan baku dan produksi',
+            'Belanja cepat 1 klik, masak FEFO & stok bahan',
+            Icons.soup_kitchen_outlined,
+            ErpPage(repository: ErpRepository(api, id)),
+          ),
+        (
+          'Retail Frozen Food & CRM',
+          'Titip jual reseller frozen, rekonsiliasi sisa & tagihan',
+          Icons.ac_unit_outlined,
+          RetailFrozenPage(api: api, organization: id),
         ),
-      if (organization['type'] == 'center' &&
-          ['owner', 'admin'].contains(organization['role']) &&
-          const bool.fromEnvironment(
-            'FEATURE_MANUFACTURING',
-            defaultValue: true,
-          ))
-        'Bahan baku dan produksi': ErpPage(repository: ErpRepository(api, id)),
-      'Invoice dan konsinyasi': BillingOrdersPage(
-        api: api,
-        organization: id,
-        center: organization['type'] == 'center',
-      ),
-      'Kontrak kemitraan': ContractsPage(api: api, organization: id),
-      'Konfigurasi voucher': VouchersPage(api: api, organization: id),
-      'Administrasi aset': AssetsPage(api: api, organization: id),
-      'Laporan komersial': CommercialReportPage(api: api, organization: id),
+        (
+          'Pre-Order, Transfer & Alert ED',
+          'Catat PO acara & DP, pantau transfer antar booth & stok mendekati ED',
+          Icons.event_available_outlined,
+          PreordersPage(api: api, organization: id),
+        ),
+        (
+          'Invoice dan konsinyasi',
+          'Tagihan pengiriman mitra & rekonsiliasi konsinyasi',
+          Icons.receipt_long_outlined,
+          BillingOrdersPage(
+            api: api,
+            organization: id,
+            center: organization['type'] == 'center',
+          ),
+        ),
+      ],
+      'Laporan & Keuangan': [
+        (
+          'Laporan komersial',
+          'Pantau omzet, margin & performa penjualan',
+          Icons.bar_chart_outlined,
+          CommercialReportPage(api: api, organization: id),
+        ),
+        if (canBookkeep)
+          (
+            'Pembukuan dan jurnal otomatis',
+            'Arus kas, laba rugi, batas persetujuan & jurnal',
+            Icons.account_balance_outlined,
+            ErpPage(
+              repository: ErpRepository(api, id),
+              initialSection: 'posting',
+              financeOnly: organization['type'] != 'center',
+            ),
+          ),
+        (
+          'Konfigurasi voucher',
+          'Atur kupon diskon dan promo penjualan',
+          Icons.confirmation_num_outlined,
+          VouchersPage(api: api, organization: id),
+        ),
+      ],
+      'Tata Kelola & Lanjutan': [
+        (
+          'Kontrak kemitraan',
+          'Persetujuan dokumen kerja sama resmi',
+          Icons.handshake_outlined,
+          ContractsPage(api: api, organization: id),
+        ),
+        (
+          'Administrasi aset',
+          'Catatan freezer, booth & peralatan',
+          Icons.inventory_2_outlined,
+          AssetsPage(api: api, organization: id),
+        ),
+      ],
     };
     return Scaffold(
       appBar: AppBar(title: Text('Administrasi ${organization['name']}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          for (final page in pages.entries)
-            Card(
-              child: ListTile(
-                title: Text(page.key),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => page.value)),
+          for (final group in groups.entries) ...[
+            if (group.value.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 6, left: 4),
+                child: Text(
+                  group.key,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
               ),
-            ),
+              for (final item in group.value)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: Icon(item.$3),
+                    title: Text(
+                      item.$1,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(item.$2),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(
+                      context,
+                    ).push(MaterialPageRoute(builder: (_) => item.$4)),
+                  ),
+                ),
+            ],
+          ],
         ],
       ),
     );

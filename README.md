@@ -114,14 +114,14 @@ Alamat API wajib diakhiri `/`; build release menolak HTTP. Sesi dan antrean offl
 
 ```bash
 scripts/check
-python3 scripts/smoke-identity.py
+python3 scripts/smoke-web.py
 scripts/composer api validate --strict
 scripts/composer web validate --strict
 # Hentikan layanan development setelah selesai:
 docker compose down
 ```
 
-`smoke-identity.py` membuat container/API/web dan database sementara terpisah, menjalankan alur HTTP nyata, lalu membersihkan container dan jaringan buatannya. Akun acak untuk pengujian tidak ditambahkan ke database development. CI menjalankan tes ini; CI remote belum dikonfirmasi.
+`smoke-web.py` membuat container/API/web dan database sementara terpisah, menguji login web/CSRF, semua halaman Filament per peran, dan satu alur operasional inti lewat API, lalu membersihkan container dan jaringan buatannya. Aturan domain yang lebih dalam diuji oleh tes Laravel di `apps/api`. `smoke-identity.py` adalah skrip lama untuk konsol sebelum Filament dan tidak lagi dijalankan CI.
 
 ## Dynamic module dan atomic design
 

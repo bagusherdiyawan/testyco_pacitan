@@ -1,4 +1,7 @@
-"""Isolated HTTP integration smoke: temporary DB, disposable API/web containers.
+"""Legacy smoke for the pre-Filament web console. NOT run by CI (see smoke-web.py):
+its web form steps no longer match apps/web. Kept as a reference for the long flows.
+
+Isolated HTTP integration smoke: temporary DB, disposable API/web containers.
 Does not seed or modify the normal development database. Requires Docker.
 """
 import http.cookiejar

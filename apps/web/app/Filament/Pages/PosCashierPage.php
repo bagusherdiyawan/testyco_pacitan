@@ -294,7 +294,7 @@ class PosCashierPage extends Page
             'lines' => $lines,
             'service_type' => $this->serviceType,
             'channel' => $this->channel,
-            'platform_commission_bps' => $this->channel === 'direct' ? 0 : max(0, min(9000, (int) round(((float) $this->commissionPercent) * 100))),
+            'platform_commission_bps' => $this->channel === 'direct' ? 0 : max(0, min(5000, (int) round(((float) $this->commissionPercent) * 100))),
         ];
         if (trim($this->voucherCode) !== '') {
             $intentPayload['voucher_code'] = trim($this->voucherCode);

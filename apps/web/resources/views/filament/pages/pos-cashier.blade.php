@@ -166,7 +166,7 @@
                         @if($channel !== 'direct')
                             <div class="ty-field">
                                 <label>Komisi Platform Ojol (%)</label>
-                                <input type="number" step="0.5" min="0" max="90" wire:model="commissionPercent" placeholder="Mis. 20" class="ty-input ty-input--full">
+                                <input type="number" step="0.5" min="0" max="50" wire:model="commissionPercent" placeholder="Mis. 20" class="ty-input ty-input--full">
                             </div>
                         @endif
 

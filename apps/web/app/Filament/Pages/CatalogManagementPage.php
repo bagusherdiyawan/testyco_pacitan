@@ -246,7 +246,7 @@ class CatalogManagementPage extends Page implements HasTable
                                 ],
                             ]);
                             Notification::make()->title('Harga channel Ojol disimpan')->success()->send();
-                            $this->loadProducts();
+                            $this->loadCatalog();
                         } catch (\Throwable $e) {
                             Notification::make()->title('Gagal menyimpan harga Ojol')->body($e->getMessage())->danger()->send();
                         }

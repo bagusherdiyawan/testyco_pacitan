@@ -5,6 +5,18 @@ import '../../../core/network/paged_records.dart';
 import 'admin_form.dart';
 import 'admin_widgets.dart';
 
+/// Days left until [expiresOn] (YYYY-MM-DD), counted in calendar days from [now].
+String expiryLabel(String expiresOn, DateTime now) {
+  final date = DateTime.tryParse(expiresOn);
+  if (date == null) return 'tanggal tidak valid';
+  final days = DateTime(date.year, date.month, date.day)
+      .difference(DateTime(now.year, now.month, now.day))
+      .inDays;
+  if (days < 0) return 'kedaluwarsa ${-days} hari lalu';
+  if (days == 0) return 'kedaluwarsa hari ini';
+  return '$days hari lagi';
+}
+
 class PreordersPage extends StatefulWidget {
   const PreordersPage({
     required this.api,
@@ -326,7 +338,7 @@ class _PreordersPageState extends State<PreordersPage> {
                         '${raw['product_name'] ?? '-'} · ${raw['batch_code'] ?? '-'}',
                       ),
                       subtitle: Text(
-                        '${raw['store_name'] ?? '-'} · ED ${raw['expires_on'] ?? '-'} (${raw['days_left'] ?? 0} hari) · ${raw['total_pieces'] ?? 0} biji',
+                        '${raw['store_name'] ?? '-'} · ED ${raw['expires_on'] ?? '-'} (${expiryLabel('${raw['expires_on'] ?? ''}', DateTime.now())}) · ${raw['total_pieces'] ?? 0} biji',
                       ),
                     ),
                   ),

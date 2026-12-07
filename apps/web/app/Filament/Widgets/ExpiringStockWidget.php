@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Filament\Pages\StockControlPage;
 use App\Modules\Identity\Infrastructure\Backend;
 use Filament\Widgets\Widget;
+use Illuminate\Http\Exceptions\HttpResponseException;
 
 class ExpiringStockWidget extends Widget
 {
@@ -27,7 +28,14 @@ class ExpiringStockWidget extends Widget
                 if (! ($org['active'] ?? false) || empty($org['id'])) {
                     continue;
                 }
-                $res = $api->request('GET', 'organizations/'.$org['id'].'/inventory/expiring-soon', ['days' => 7])->json();
+                try {
+                    $res = $api->request('GET', 'organizations/'.$org['id'].'/inventory/expiring-soon', ['days' => 7])->json();
+                } catch (HttpResponseException $e) {
+                    throw $e;
+                } catch (\Throwable) {
+                    // One organization the user cannot read (e.g. a partner) must not hide the others.
+                    continue;
+                }
                 foreach ($res['data'] ?? [] as $row) {
                     $items[] = [...$row, 'organization_name' => $org['name'] ?? '-'];
                 }

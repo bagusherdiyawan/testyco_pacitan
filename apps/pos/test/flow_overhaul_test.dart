@@ -38,6 +38,7 @@ class _FlowApi extends ApiClient {
 }
 
 void main() {
+  expiryLabelTests();
   for (final width in [390.0, 1200.0]) {
     testWidgets('QuickHomePage opens from shell and switches module at $width', (
       tester,
@@ -323,8 +324,7 @@ void main() {
               'store_name': 'Booth Pacitan',
               'product_name': 'Dimsum Ayam',
               'batch_code': 'B-01',
-              'expires_on': '2026-12-07',
-              'days_left': 3,
+              'expires_on': _daysFromToday(3),
               'total_pieces': 25,
             },
           ],
@@ -362,6 +362,7 @@ void main() {
     await tester.tap(find.text('ED ≤7 Hari (1)'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Dimsum Ayam'), findsOneWidget);
+    expect(find.textContaining('3 hari lagi'), findsOneWidget);
     await tester.tap(find.text('Transfer (1)'));
     await tester.pumpAndSettle();
     expect(find.textContaining('TRF-001'), findsOneWidget);
@@ -620,5 +621,19 @@ void main() {
     expect(paid['amount'], 100000);
     expect(paid['method'], 'cash');
     expect(tester.takeException(), isNull);
+  });
+}
+
+String _daysFromToday(int days) {
+  final d = DateTime.now().add(Duration(days: days));
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+void expiryLabelTests() {
+  test('expiryLabel counts calendar days', () {
+    final now = DateTime(2026, 12, 7, 23, 30);
+    expect(expiryLabel('2026-12-10', now), '3 hari lagi');
+    expect(expiryLabel('2026-12-07', now), 'kedaluwarsa hari ini');
+    expect(expiryLabel('2026-12-05', now), 'kedaluwarsa 2 hari lalu');
   });
 }

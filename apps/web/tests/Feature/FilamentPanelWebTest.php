@@ -171,7 +171,7 @@ class FilamentPanelWebTest extends TestCase
                     ]],
                 ]);
             }
-            if (str_contains($path, '/stock-minimums')) {
+            if (str_contains($path, '/inventory/minimums')) {
                 return Http::response([
                     'store' => ['id' => 'ST1', 'name' => 'Booth Alun-Alun'],
                     'can_manage' => true,

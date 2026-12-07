@@ -68,6 +68,16 @@ class TeamAndStoresPage extends Page implements HasTable
         'cashier' => 'Kasir',
     ];
 
+    /** @return array<string, string> Roles the API accepts for this organization type. */
+    public function assignableRoles(): array
+    {
+        $allowed = ($this->orgInfo['type'] ?? null) === 'center'
+            ? ['admin', 'warehouse', 'store_manager', 'cashier']
+            : ['partner_lead', 'store_manager', 'cashier'];
+
+        return array_intersect_key(self::ROLES, array_flip($allowed));
+    }
+
     public function mount(): void
     {
         $this->loadData();
@@ -101,7 +111,8 @@ class TeamAndStoresPage extends Page implements HasTable
 
         $ids = array_column($this->organizations, 'id');
         if (! $this->organization || ! in_array($this->organization, $ids, true)) {
-            $this->organization = (string) ($this->organizations[0]['id'] ?? '');
+            $center = collect($this->organizations)->first(fn ($o) => ($o['type'] ?? null) === 'center' && ($o['active'] ?? false));
+            $this->organization = (string) ($center['id'] ?? $this->organizations[0]['id'] ?? '');
         }
         if ($this->organization === '') {
             return;
@@ -171,7 +182,7 @@ class TeamAndStoresPage extends Page implements HasTable
                             ->minLength(12),
                         Select::make('role')
                             ->label('Peran')
-                            ->options(self::ROLES)
+                            ->options($this->assignableRoles())
                             ->required(),
                         Select::make('store_ids')
                             ->label('Penugasan Toko (wajib untuk manajer/kasir/gudang)')
@@ -300,7 +311,7 @@ class TeamAndStoresPage extends Page implements HasTable
                     ->schema(fn (array $record): array => [
                         Select::make('role')
                             ->label('Peran Baru')
-                            ->options(self::ROLES)
+                            ->options($this->assignableRoles())
                             ->default($record['role'])
                             ->required(),
                         Select::make('store_ids')

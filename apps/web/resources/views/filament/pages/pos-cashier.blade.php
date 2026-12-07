@@ -21,6 +21,29 @@
             <div class="ty-alert ty-alert--warn">{{ $loadError }}</div>
         @endif
 
+        @if($pendingPayment)
+            <div class="ty-alert ty-alert--warn">
+                <div>
+                    <strong>Hasil pembayaran Rp {{ number_format((int) ($pendingPayment['total'] ?? 0), 0, ',', '.') }} belum pasti</strong>
+                    <span>Ulangi dengan permintaan yang sama; penjualan tidak akan tercatat dua kali.</span>
+                </div>
+                <x-filament::button size="sm" color="warning" wire:click="retryPayment">Ulangi Pembayaran</x-filament::button>
+                <x-filament::button size="sm" color="gray" wire:click="cancelDraft('{{ $pendingPayment['intent_id'] }}')">Batalkan Draft</x-filament::button>
+            </div>
+        @endif
+
+        @foreach($posContext['pending_intents'] ?? [] as $draft)
+            @if(($pendingPayment['intent_id'] ?? null) !== $draft['id'])
+                <div class="ty-alert ty-alert--warn">
+                    <div>
+                        <strong>Draft pembayaran belum selesai · Rp {{ number_format((int) ($draft['total_amount'] ?? 0), 0, ',', '.') }}</strong>
+                        <span>Shift tidak dapat ditutup sebelum draft ini dibatalkan atau dibayar.</span>
+                    </div>
+                    <x-filament::button size="sm" color="gray" wire:click="cancelDraft('{{ $draft['id'] }}')">Batalkan Draft</x-filament::button>
+                </div>
+            @endif
+        @endforeach
+
         @if($lastSale)
             <div class="ty-alert ty-alert--ok">
                 <div>
@@ -143,7 +166,7 @@
                         @if($channel !== 'direct')
                             <div class="ty-field">
                                 <label>Komisi Platform Ojol (%)</label>
-                                <input type="number" step="0.5" min="0" max="90" wire:model="commissionPercent" placeholder="Mis. 20" class="ty-input ty-input--full">
+                                <input type="number" step="0.5" min="0" max="50" wire:model="commissionPercent" placeholder="Mis. 20" class="ty-input ty-input--full">
                             </div>
                         @endif
 
@@ -152,7 +175,7 @@
                                 <label>Metode Bayar</label>
                                 <select wire:model.live="paymentMethod" class="ty-select ty-input--full">
                                     <option value="cash">Tunai (Laci Kas)</option>
-                                    <option value="qris">QRIS (Terverifikasi)</option>
+                                    <option value="qris_manual">QRIS (Terverifikasi)</option>
                                     <option value="bank_transfer">Transfer Bank</option>
                                     <option value="split">Split (Tunai + QRIS/Transfer)</option>
                                 </select>
@@ -189,7 +212,7 @@
                                 <div class="ty-field">
                                     <label>Metode Non-Tunai</label>
                                     <select wire:model="splitNoncashMethod" class="ty-select ty-input--full">
-                                        <option value="qris">QRIS</option>
+                                        <option value="qris_manual">QRIS</option>
                                         <option value="bank_transfer">Transfer Bank</option>
                                     </select>
                                 </div>

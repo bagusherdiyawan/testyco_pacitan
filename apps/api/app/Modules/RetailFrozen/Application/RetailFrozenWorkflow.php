@@ -370,7 +370,7 @@ final class RetailFrozenWorkflow
                 abort_unless($remaining >= 0 && $returned >= 0 && ($remaining + $returned) <= $currentOnHand, 422, 'Sisa + retur pada '.$line['name'].' melebihi stok titipan yang ada ('.$currentOnHand.' pack).');
 
                 $soldNow = $currentOnHand - $remaining - $returned;
-                $soldNowValue = Rupiah::multiply((int) $line['unit_price'], $soldNow);
+                $soldNowValue = $soldNow === 0 ? 0 : Rupiah::multiply((int) $line['unit_price'], $soldNow);
                 $soldNowTotal = Rupiah::add($soldNowTotal, $soldNowValue);
                 $soldNowPacksTotal += $soldNow;
                 $returnedNowPacksTotal += $returned;

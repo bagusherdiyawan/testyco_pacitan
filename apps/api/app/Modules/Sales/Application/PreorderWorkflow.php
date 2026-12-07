@@ -78,7 +78,7 @@ final class PreorderWorkflow
             foreach ($v['lines'] as $row) {
                 $qty = (int) $row['quantity'];
                 $price = (int) $row['unit_price'];
-                $lineTotal = Rupiah::multiply($qty, $price);
+                $lineTotal = Rupiah::multiply($price, $qty);
                 $total = Rupiah::add($total, $lineTotal);
                 $lines[] = [
                     'product_id' => $row['product_id'] ?? null,

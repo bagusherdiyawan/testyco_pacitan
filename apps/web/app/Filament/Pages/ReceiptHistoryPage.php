@@ -269,20 +269,21 @@ class ReceiptHistoryPage extends Page implements HasTable
                     $out[$id] = [
                         ArrayRecord::getKeyName() => $id,
                         'id' => $id,
-                        'receipt_number' => (string) ($s['receipt_number'] ?? $id),
+                        'receipt_number' => (string) ($s['number'] ?? $id),
                         'sold_at' => isset($s['sold_at'])
                             ? CarbonImmutable::parse($s['sold_at'])->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB'
                             : '-',
                         'cashier' => (string) ($s['cashier_name'] ?? 'Kasir'),
                         'method' => $method,
                         'method_label' => match ($method) {
-                            'qris' => 'QRIS',
-                            'transfer' => 'Transfer',
+                            'qris_manual' => 'QRIS',
+                            'bank_transfer' => 'Transfer',
+                            'split' => 'Split',
                             default => 'Tunai',
                         },
-                        'total_label' => 'Rp '.number_format((int) ($s['total'] ?? 0), 0, ',', '.'),
-                        'discount_label' => (int) ($s['discount_total'] ?? 0) > 0
-                            ? 'Diskon Rp '.number_format((int) $s['discount_total'], 0, ',', '.')
+                        'total_label' => 'Rp '.number_format((int) ($s['total_amount'] ?? 0), 0, ',', '.'),
+                        'discount_label' => (int) ($s['discount_amount'] ?? 0) > 0
+                            ? 'Diskon Rp '.number_format((int) $s['discount_amount'], 0, ',', '.')
                             : 'Normal',
                     ];
                 }
@@ -297,8 +298,8 @@ class ReceiptHistoryPage extends Page implements HasTable
                     ->label('Pembayaran')
                     ->badge()
                     ->color(fn (array $record): string => match ($record['method']) {
-                        'qris' => 'info',
-                        'transfer' => 'warning',
+                        'qris_manual' => 'info',
+                        'bank_transfer', 'split' => 'warning',
                         default => 'success',
                     }),
                 TextColumn::make('total_label')

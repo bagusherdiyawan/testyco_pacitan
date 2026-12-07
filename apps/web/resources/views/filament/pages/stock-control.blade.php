@@ -33,8 +33,7 @@
         {{ $this->table }}
 
         @if(count($counts))
-            @php($actorId = session('api_user.id'))
-            <div class="ty-card">
+                        <div class="ty-card">
                 <div class="ty-bar">
                     <h3 class="ty-h3">Antrean Pengajuan Opname &amp; Review (Dual-Control)</h3>
                     <span class="ty-muted">{{ count($counts) }} pengajuan</span>
@@ -54,16 +53,16 @@
                             @foreach($counts as $c)
                                 <tr>
                                     <td><strong>{{ $c['status'] ?? '-' }}</strong></td>
-                                    <td>{{ $c['batch_code'] ?? $c['inventory_batch_id'] ?? '-' }} ({{ $c['bucket'] ?? '-' }})</td>
+                                    <td>{{ ($c['batch']['name'] ?? '') !== '' ? $c['batch']['name'].' · ' : '' }}{{ $c['batch']['batch_code'] ?? $c['inventory_batch_id'] ?? '-' }} ({{ $c['bucket'] ?? '-' }})</td>
                                     <td><strong>{{ $c['counted_pieces'] ?? 0 }} biji</strong></td>
                                     <td>{{ $c['reason'] ?? '-' }}</td>
                                     <td class="ty-text-right">
                                         @if(($c['status'] ?? '') === 'pending')
-                                            @if(($c['requested_by'] ?? null) === $actorId)
+                                            @if($c['can_cancel'] ?? false)
                                                 <x-filament::button size="xs" color="gray" wire:click="reviewCount('{{ $c['id'] }}', {{ (int) ($c['version'] ?? 1) }}, 'cancel')">
                                                     Batalkan Pengajuan
                                                 </x-filament::button>
-                                            @else
+                                            @elseif($c['can_review'] ?? false)
                                                 <div class="ty-bar-group" style="justify-content: flex-end;">
                                                     <x-filament::button size="xs" color="success" wire:click="reviewCount('{{ $c['id'] }}', {{ (int) ($c['version'] ?? 1) }}, 'approve')">
                                                         Setujui
@@ -72,6 +71,8 @@
                                                         Tolak
                                                     </x-filament::button>
                                                 </div>
+                                            @else
+                                                <span class="ty-muted">Menunggu peninjau lain</span>
                                             @endif
                                         @else
                                             <span class="ty-muted">Selesai</span>

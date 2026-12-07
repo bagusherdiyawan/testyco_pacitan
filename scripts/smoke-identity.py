@@ -1,4 +1,7 @@
-"""Isolated HTTP integration smoke: temporary DB, disposable API/web containers.
+"""Legacy smoke for the pre-Filament web console. NOT run by CI (see smoke-web.py):
+its web form steps no longer match apps/web. Kept as a reference for the long flows.
+
+Isolated HTTP integration smoke: temporary DB, disposable API/web containers.
 Does not seed or modify the normal development database. Requires Docker.
 """
 import http.cookiejar
@@ -18,7 +21,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPCookieProcessor, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = 'composer@sha256:b6dcd72ca98fa19d0e5b8476de179859704891fad06dd9e0b96833d4c430a5fc'
+IMAGE = 'testyco-php:local'
 NAME = 'testyco-smoke-' + uuid.uuid4().hex[:10]
 PASSWORD = secrets.token_urlsafe(24) + 'Aa7'
 created = []

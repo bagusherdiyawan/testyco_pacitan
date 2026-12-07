@@ -335,6 +335,18 @@ class BlueprintErpFeaturesTest extends TestCase
         $this->assertSame(100000, $tx['total_sent_value']);
         $this->assertSame(0, $tx['outstanding_amount']);
 
+        // A visit where nothing was sold (the web/POS form default) must be recorded, not crash.
+        $idle = $this->actingAs($admin)->postJson("/api/v1/organizations/{$org->id}/retail-frozen/transactions/{$tx['id']}/reconcile", [
+            'operation_id' => (string) Str::uuid(),
+            'version' => $tx['version'],
+            'reconciled_on' => $today,
+            'lines' => [['batch_id' => $batch->id, 'remaining_packs' => 10, 'returned_packs' => 0]],
+            'collected_amount' => 0,
+        ])->assertOk()->json('data');
+        $this->assertSame(0, $idle['total_sold_value']);
+        $this->assertSame(10, $idle['lines'][0]['remaining_packs']);
+        $tx = $idle;
+
         // 3. Weekly reconciliation (exact Blueprint example): 5 packs left -> 5 packs sold -> Rp50.000 collected!
         $rec = $this->actingAs($admin)->postJson("/api/v1/organizations/{$org->id}/retail-frozen/transactions/{$tx['id']}/reconcile", [
             'operation_id' => (string) Str::uuid(),

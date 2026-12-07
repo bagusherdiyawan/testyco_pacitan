@@ -91,7 +91,8 @@ class OperatingExpensesPage extends Page implements HasTable
 
         $orgIds = array_column($this->organizations, 'id');
         if (! $this->organization || ! in_array($this->organization, $orgIds, true)) {
-            $this->organization = (string) ($this->organizations[0]['id'] ?? '');
+            $center = collect($this->organizations)->first(fn ($o) => ($o['type'] ?? null) === 'center' && ($o['active'] ?? false));
+            $this->organization = (string) ($center['id'] ?? $this->organizations[0]['id'] ?? '');
         }
         if ($this->organization === '') {
             $this->journalContext = null;

@@ -9,8 +9,11 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use UnitEnum;
 
 class PosCashierPage extends Page
@@ -65,12 +68,15 @@ class PosCashierPage extends Page
 
     public string $splitCashAmount = '';
 
-    public string $splitNoncashMethod = 'qris';
+    public string $splitNoncashMethod = 'qris_manual';
 
     public string $splitNoncashAmount = '';
 
     /** @var array<string, mixed>|null */
     public ?array $lastSale = null;
+
+    /** Payment whose result is unknown; it is retried with the same operation id. @var array<string, mixed>|null */
+    public ?array $pendingPayment = null;
 
     public ?string $loadError = null;
 
@@ -109,6 +115,7 @@ class PosCashierPage extends Page
         if ($this->store === '') {
             return;
         }
+        $this->pendingPayment = session('filament_pos_pending.'.$this->store);
 
         try {
             $this->posContext = $api->request('GET', "stores/{$this->store}/pos/context")->json('data');
@@ -243,6 +250,25 @@ class PosCashierPage extends Page
 
             return;
         }
+        if ($this->pendingPayment) {
+            Notification::make()->title('Selesaikan pembayaran yang belum pasti terlebih dahulu')->warning()->send();
+
+            return;
+        }
+
+        $reference = trim($this->paymentReference);
+        $cashPart = (int) preg_replace('/\D+/', '', $this->splitCashAmount);
+        $noncashPart = (int) preg_replace('/\D+/', '', $this->splitNoncashAmount);
+        if ($this->paymentMethod === 'split' && ($cashPart <= 0 || $noncashPart <= 0)) {
+            Notification::make()->title('Isi bagian tunai dan non-tunai untuk pembayaran split')->danger()->send();
+
+            return;
+        }
+        if ($this->paymentMethod !== 'cash' && $reference === '') {
+            Notification::make()->title('Masukkan nomor referensi QRIS / transfer terverifikasi')->danger()->send();
+
+            return;
+        }
 
         $lines = [];
         foreach ($this->cart as $item) {
@@ -268,69 +294,136 @@ class PosCashierPage extends Page
             'lines' => $lines,
             'service_type' => $this->serviceType,
             'channel' => $this->channel,
-            'platform_commission_bps' => $this->channel === 'direct' ? 0 : max(0, min(9000, (int) round(((float) $this->commissionPercent) * 100))),
+            'platform_commission_bps' => $this->channel === 'direct' ? 0 : max(0, min(5000, (int) round(((float) $this->commissionPercent) * 100))),
         ];
         if (trim($this->voucherCode) !== '') {
             $intentPayload['voucher_code'] = trim($this->voucherCode);
         }
 
         try {
-            $api = app(Backend::class);
-            $intent = $api->request('POST', "stores/{$this->store}/sales/intents", $intentPayload)->json('data');
-            $total = (int) ($intent['total_amount'] ?? $this->cartTotal);
-
-            $payPayload = [
-                'operation_id' => (string) Str::uuid(),
-                'payment_method' => $this->paymentMethod,
-            ];
-            if ($this->paymentMethod === 'cash') {
-                $cash = (int) preg_replace('/\D+/', '', $this->cashReceived);
-                if ($cash < $total) {
-                    Notification::make()->title('Uang tunai diterima kurang dari total tagihan (Rp '.number_format($total, 0, ',', '.').')')->danger()->send();
-
-                    return;
-                }
-                $payPayload['cash_received'] = $cash;
-            } elseif ($this->paymentMethod === 'split') {
-                $cashPart = (int) preg_replace('/\D+/', '', $this->splitCashAmount);
-                $noncashPart = (int) preg_replace('/\D+/', '', $this->splitNoncashAmount);
-                if ($cashPart <= 0 || $noncashPart <= 0 || ($cashPart + $noncashPart) !== $total) {
-                    Notification::make()->title('Total split tunai + non-tunai harus sama persis dengan tagihan (Rp '.number_format($total, 0, ',', '.').')')->danger()->send();
-
-                    return;
-                }
-                if (trim($this->paymentReference) === '') {
-                    Notification::make()->title('Masukkan referensi QRIS / transfer untuk bagian non-tunai')->danger()->send();
-
-                    return;
-                }
-                $payPayload['payments'] = [
-                    ['method' => 'cash', 'amount' => $cashPart, 'cash_received' => $cashPart],
-                    ['method' => $this->splitNoncashMethod, 'amount' => $noncashPart, 'reference' => trim($this->paymentReference), 'verified' => true],
-                ];
-            } else {
-                if (trim($this->paymentReference) === '') {
-                    Notification::make()->title('Masukkan nomor referensi QRIS / transfer terverifikasi')->danger()->send();
-
-                    return;
-                }
-                $payPayload['payment_reference'] = trim($this->paymentReference);
-                $payPayload['verified'] = true;
-                $payPayload['verified_amount'] = $total;
-            }
-
-            $sale = $api->request('POST', "sales/intents/{$intent['id']}/pay", $payPayload)->json('data');
-            $this->lastSale = $sale;
-            $this->cart = [];
-            $this->cashReceived = '';
-            $this->splitCashAmount = '';
-            $this->splitNoncashAmount = '';
-            $this->paymentReference = '';
-            $this->voucherCode = '';
-            Notification::make()->title('Transaksi berhasil! Struk #'.($sale['number'] ?? ''))->success()->send();
-            $this->loadPos();
+            $intent = app(Backend::class)->request('POST', "stores/{$this->store}/sales/intents", $intentPayload)->json('data');
+        } catch (HttpResponseException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             Notification::make()->title('Pembayaran gagal diproses')->body($e->getMessage())->danger()->send();
+            $this->loadPos();
+
+            return;
+        }
+        $total = (int) ($intent['total_amount'] ?? $this->cartTotal);
+
+        $payPayload = [
+            'operation_id' => (string) Str::uuid(),
+            'payment_method' => $this->paymentMethod,
+        ];
+        $problem = null;
+        if ($this->paymentMethod === 'cash') {
+            $cash = (int) preg_replace('/\D+/', '', $this->cashReceived);
+            if ($cash < $total) {
+                $problem = 'Uang tunai diterima kurang dari total tagihan (Rp '.number_format($total, 0, ',', '.').')';
+            }
+            $payPayload['cash_received'] = $cash;
+        } elseif ($this->paymentMethod === 'split') {
+            if (($cashPart + $noncashPart) !== $total) {
+                $problem = 'Total split tunai + non-tunai harus sama persis dengan tagihan (Rp '.number_format($total, 0, ',', '.').')';
+            }
+            $payPayload['payments'] = [
+                ['method' => 'cash', 'amount' => $cashPart],
+                ['method' => $this->splitNoncashMethod, 'amount' => $noncashPart, 'reference' => $reference, 'verified' => true],
+            ];
+        } else {
+            $payPayload['payment_reference'] = $reference;
+            $payPayload['verified'] = true;
+            $payPayload['verified_amount'] = $total;
+        }
+
+        // An unpaid draft blocks closing the shift, so never leave one behind.
+        if ($problem !== null) {
+            $this->cancelIntent($intent['id']);
+            Notification::make()->title($problem)->danger()->send();
+            $this->loadPos();
+
+            return;
+        }
+
+        $this->submitPayment(['intent_id' => $intent['id'], 'total' => $total, 'payload' => $payPayload]);
+    }
+
+    public function retryPayment(): void
+    {
+        $pending = session('filament_pos_pending.'.$this->store);
+        if (is_array($pending)) {
+            $this->submitPayment($pending);
+        }
+    }
+
+    public function cancelDraft(string $intentId): void
+    {
+        if (! $this->cancelIntent($intentId)) {
+            Notification::make()->title('Draft tidak dapat dibatalkan')->body('Mungkin sudah dibayar atau milik kasir lain. Periksa Riwayat Struk.')->danger()->send();
+            $this->loadPos();
+
+            return;
+        }
+        if (($this->pendingPayment['intent_id'] ?? null) === $intentId) {
+            session()->forget('filament_pos_pending.'.$this->store);
+        }
+        Notification::make()->title('Draft pembayaran dibatalkan')->success()->send();
+        $this->loadPos();
+    }
+
+    /** @param array{intent_id: string, total: int, payload: array<string, mixed>} $pending */
+    private function submitPayment(array $pending): void
+    {
+        $slot = 'filament_pos_pending.'.$this->store;
+        session()->put($slot, $pending);
+
+        try {
+            $sale = app(Backend::class)->request('POST', "sales/intents/{$pending['intent_id']}/pay", $pending['payload'])->json('data');
+            if (! is_array($sale) || ! isset($sale['id'])) {
+                throw new \UnexpectedValueException('Respons pembayaran tidak valid.');
+            }
+        } catch (HttpResponseException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            $rejected = $e instanceof ValidationException
+                || ($e instanceof HttpExceptionInterface && $e->getStatusCode() < 500 && ! in_array($e->getStatusCode(), [408, 429], true));
+            if ($rejected && $this->cancelIntent($pending['intent_id'])) {
+                session()->forget($slot);
+                Notification::make()->title('Pembayaran ditolak')->body($e->getMessage())->danger()->send();
+            } else {
+                Notification::make()->title('Hasil pembayaran belum pasti')->body('Gunakan "Ulangi Pembayaran" agar penjualan tidak tercatat dua kali.')->warning()->send();
+            }
+            $this->loadPos();
+
+            return;
+        }
+
+        session()->forget($slot);
+        $this->lastSale = $sale;
+        $this->cart = [];
+        $this->cashReceived = '';
+        $this->splitCashAmount = '';
+        $this->splitNoncashAmount = '';
+        $this->paymentReference = '';
+        $this->voucherCode = '';
+        Notification::make()->title('Transaksi berhasil! Struk #'.($sale['number'] ?? ''))->success()->send();
+        $this->loadPos();
+    }
+
+    private function cancelIntent(string $intentId): bool
+    {
+        try {
+            app(Backend::class)->request('POST', "sales/intents/{$intentId}/cancel", [
+                'operation_id' => (string) Str::uuid(),
+                'reason' => 'Pembayaran tidak diselesaikan di kasir web.',
+            ]);
+
+            return true;
+        } catch (HttpResponseException $e) {
+            throw $e;
+        } catch (\Throwable) {
+            return false;
         }
     }
 
@@ -380,7 +473,7 @@ class PosCashierPage extends Page
                         app(Backend::class)->request('POST', "shifts/{$shiftId}/close", [
                             'operation_id' => (string) Str::uuid(),
                             'version' => $version,
-                            'actual_cash' => (int) $data['actual_cash'],
+                            'counted_cash' => (int) $data['actual_cash'],
                             'closing_note' => $data['closing_note'],
                         ]);
                         Notification::make()->title('Shift kasir berhasil ditutup')->success()->send();

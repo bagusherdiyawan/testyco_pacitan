@@ -361,6 +361,10 @@ class StockControlController extends ChangeNotifier {
     }
     final qty = _integer(quantityPieces, 'Jumlah (biji)', min: 1);
     final rec = recipient.trim();
+    // The API keeps one note per release, so the recipient is recorded inside it.
+    final detail = rec.isEmpty
+        ? _reason(note)
+        : _reason('Penerima: $rec · ${_reason(note)}');
     await _post(
       PendingStockOperation(
         'stores/${Uri.encodeComponent(store)}/inventory/releases',
@@ -368,11 +372,10 @@ class StockControlController extends ChangeNotifier {
           'operation_id': const Uuid().v4(),
           'batch_id': source.id,
           'expected_revision': source.revision,
-          'kind': kind,
+          'purpose': kind,
           'bucket': bucket,
           'quantity_pieces': qty,
-          if (rec.isNotEmpty) 'recipient': rec,
-          'note': _reason(note),
+          'note': detail,
         },
       ),
     );
@@ -401,10 +404,9 @@ class StockControlController extends ChangeNotifier {
         'stores/${Uri.encodeComponent(store)}/utilities',
         {
           'operation_id': const Uuid().v4(),
-          'kind': kind,
-          'quantity': qtyVal,
-          'unit': unitTrim,
-          'amount': amtVal,
+          'utility_type': kind,
+          'quantity_label': '${quantity.trim()} $unitTrim',
+          'cost_amount': amtVal,
           'cash_account': cashAccount,
           if (note.trim().isNotEmpty) 'note': note.trim(),
         },

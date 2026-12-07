@@ -11,6 +11,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\ArrayRecord;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -113,6 +115,38 @@ class StoreOperationsPage extends Page implements HasTable
         }
     }
 
+    /**
+     * Store SKUs that can receive a center SKU: same pack size and condition; an internal transfer keeps the SKU.
+     *
+     * @return array<string, string>
+     */
+    public function localCandidates(?string $supplierId): array
+    {
+        $supplier = collect($this->supplyCatalog)->firstWhere('id', $supplierId);
+        if (! $supplier) {
+            return [];
+        }
+        $internal = ($this->context['order_kind'] ?? null) === 'internal_transfer';
+
+        return collect($this->localCatalog)
+            ->filter(fn (array $l): bool => (int) ($l['pack_size'] ?? 0) === (int) ($supplier['pack_size'] ?? 0)
+                && ($l['condition'] ?? null) === ($supplier['condition'] ?? null)
+                && (! $internal || $l['id'] === $supplier['id']))
+            ->mapWithKeys(fn (array $l): array => [$l['id'] => ($l['sku'] ?? '').' · '.($l['name'] ?? '')])
+            ->all();
+    }
+
+    public function defaultLocalProduct(?string $supplierId): ?string
+    {
+        $ids = array_keys($this->localCandidates($supplierId));
+        if (in_array($supplierId, $ids, true) || count($ids) === 1) {
+            return in_array($supplierId, $ids, true) ? $supplierId : $ids[0];
+        }
+        $sku = collect($this->supplyCatalog)->firstWhere('id', $supplierId)['sku'] ?? null;
+
+        return collect($this->localCatalog)->first(fn (array $l): bool => in_array($l['id'], $ids, true) && ($l['sku'] ?? null) === $sku)['id'] ?? null;
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -147,10 +181,17 @@ class StoreOperationsPage extends Page implements HasTable
                         Repeater::make('lines')
                             ->label('Daftar Produk Diminta')
                             ->schema([
-                                Select::make('supply_product_id')
+                                Select::make('supplier_product_id')
                                     ->label('Produk Pusat')
                                     ->options($opts)
                                     ->searchable()
+                                    ->live()
+                                    ->afterStateUpdated(fn (?string $state, Set $set) => $set('local_product_id', $this->defaultLocalProduct($state)))
+                                    ->required(),
+                                Select::make('local_product_id')
+                                    ->label('SKU Tujuan di Toko')
+                                    ->options(fn (Get $get): array => $this->localCandidates($get('supplier_product_id')))
+                                    ->helperText('Hanya SKU toko dengan isi kemasan dan kondisi yang sama.')
                                     ->required(),
                                 TextInput::make('quantity_packs')
                                     ->label('Jumlah Kemasan (Pack)')
@@ -159,7 +200,7 @@ class StoreOperationsPage extends Page implements HasTable
                                     ->minValue(1)
                                     ->required(),
                             ])
-                            ->columns(2)
+                            ->columns(3)
                             ->minItems(1)
                             ->defaultItems(1)
                             ->addActionLabel('+ Tambah Produk'),
@@ -173,7 +214,8 @@ class StoreOperationsPage extends Page implements HasTable
                     $lines = [];
                     foreach ($data['lines'] ?? [] as $line) {
                         $lines[] = [
-                            'supply_product_id' => $line['supply_product_id'],
+                            'supplier_product_id' => $line['supplier_product_id'],
+                            'local_product_id' => $line['local_product_id'],
                             'quantity_packs' => (int) $line['quantity_packs'],
                         ];
                     }

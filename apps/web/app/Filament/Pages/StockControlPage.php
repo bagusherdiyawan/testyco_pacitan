@@ -7,7 +7,6 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
@@ -417,7 +416,7 @@ class StockControlPage extends Page implements HasTable
                 ->icon(Heroicon::OutlinedArrowsRightLeft)
                 ->color('gray')
                 ->modalHeading('Transfer Stok Langsung Antar Booth / Cabang')
-                ->modalDescription('Pindahkan stok antar cabang tanpa lewat gudang pusat. Tanggal kedaluwarsa & HPP otomatis terbawa utuh (0 selisih).')
+                ->modalDescription('Pindahkan kemasan segel antar cabang tanpa lewat gudang pusat; stok langsung diterima di tujuan. Tanggal kedaluwarsa & HPP otomatis terbawa.')
                 ->modalSubmitActionLabel('Kirim Transfer')
                 ->schema(function (): array {
                     $curStore = collect($this->stores)->firstWhere('id', $this->store);
@@ -427,28 +426,25 @@ class StockControlPage extends Page implements HasTable
                         ->pluck('name', 'id')
                         ->all();
                     $batchOpts = collect($this->batches)
-                        ->filter(fn ($b) => ((int) ($b['usable_pieces'] ?? 0) + (int) ($b['opened_pieces'] ?? 0)) > 0)
+                        ->filter(fn ($b) => (int) ($b['usable_pieces'] ?? 0) >= max(1, (int) ($b['pack_size'] ?? 1)))
                         ->mapWithKeys(fn ($b) => [
-                            $b['id'] => ($b['product_name'] ?? $b['name'] ?? 'Produk').' · '.($b['batch_code'] ?? '').' (ED '.($b['expires_on'] ?? '-').' · Segel '.((int) ($b['usable_pieces'] ?? 0)).' / Terbuka '.((int) ($b['opened_pieces'] ?? 0)).' biji)',
+                            $b['id'] => ($b['product_name'] ?? $b['name'] ?? 'Produk').' · '.($b['batch_code'] ?? '').' (ED '.($b['expires_on'] ?? '-').' · '.intdiv((int) $b['usable_pieces'], max(1, (int) ($b['pack_size'] ?? 1))).' pack segel)',
                         ])->all();
 
                     return [
                         Grid::make(['default' => 1, 'sm' => 2])->schema([
                             Select::make('to_store_id')->label('Cabang / Booth Tujuan')->options($destStores)->searchable()->required(),
-                            Select::make('source_batch_id')->label('Batch Asal')->options($batchOpts)->searchable()->required(),
-                            Select::make('source_bucket')->label('Ambil dari')->options(['usable' => 'Kemasan Segel / Utuh', 'opened' => 'Stok Terbuka'])->default('usable')->required(),
-                            TextInput::make('quantity_pieces')->label('Jumlah Dipindah (biji)')->numeric()->integer()->minValue(1)->required(),
-                            Toggle::make('instant_receive')->label('Langsung Diterima di Booth Tujuan (1 Klik)')->default(true)->columnSpanFull(),
-                            TextInput::make('note')->label('Catatan Transfer')->default('Transfer stok antar booth')->columnSpanFull(),
+                            Select::make('batch_id')->label('Batch Asal (kemasan segel)')->options($batchOpts)->searchable()->required(),
+                            TextInput::make('packs')->label('Jumlah Dipindah (pack)')->numeric()->integer()->minValue(1)->required(),
+                            TextInput::make('note')->label('Catatan Transfer')->default('Transfer stok antar booth'),
                         ]),
                     ];
                 })
                 ->action(function (array $data): void {
                     $curStore = collect($this->stores)->firstWhere('id', $this->store);
                     $orgId = (string) ($curStore['organization_id'] ?? '');
-                    $batch = collect($this->batches)->firstWhere('id', $data['source_batch_id'] ?? '');
-                    if ($orgId === '' || ! $batch) {
-                        Notification::make()->title('Organisasi atau batch asal tidak ditemukan')->danger()->send();
+                    if ($orgId === '') {
+                        Notification::make()->title('Organisasi toko asal tidak ditemukan')->danger()->send();
 
                         return;
                     }
@@ -457,11 +453,8 @@ class StockControlPage extends Page implements HasTable
                             'operation_id' => (string) Str::uuid(),
                             'from_store_id' => $this->store,
                             'to_store_id' => (string) $data['to_store_id'],
-                            'source_batch_id' => (string) $data['source_batch_id'],
-                            'expected_revision' => (int) ($batch['stock_revision'] ?? 0),
-                            'source_bucket' => (string) ($data['source_bucket'] ?? 'usable'),
-                            'quantity_pieces' => (int) $data['quantity_pieces'],
-                            'instant_receive' => (bool) ($data['instant_receive'] ?? true),
+                            'lines' => [['batch_id' => (string) $data['batch_id'], 'packs' => (int) $data['packs']]],
+                            'instant_receive' => true,
                             'note' => trim((string) ($data['note'] ?? '')) ?: 'Transfer antar booth',
                         ]);
                         Notification::make()->title('Transfer stok antar booth berhasil dicatat')->success()->send();
@@ -493,10 +486,9 @@ class StockControlPage extends Page implements HasTable
                     try {
                         app(Backend::class)->request('POST', "stores/{$this->store}/utilities", [
                             'operation_id' => (string) Str::uuid(),
-                            'kind' => (string) $data['kind'],
-                            'quantity' => (float) $data['quantity'],
-                            'unit' => (string) $data['unit'],
-                            'amount' => (int) $data['amount'],
+                            'utility_type' => (string) $data['kind'],
+                            'quantity_label' => trim($data['quantity'].' '.$data['unit']),
+                            'cost_amount' => (int) $data['amount'],
                             'cash_account' => (string) ($data['cash_account'] ?? 'kas_kecil'),
                             'note' => trim((string) ($data['note'] ?? '')) ?: null,
                         ]);
@@ -796,11 +788,11 @@ class StockControlPage extends Page implements HasTable
                     ->modalSubmitActionLabel('Simpan Pengeluaran Stok')
                     ->schema([
                         Grid::make(['default' => 1, 'sm' => 2])->schema([
-                            Select::make('kind')->label('Kategori')->options(['sample_promo' => 'Sample / Tester Promo', 'staff_meal' => 'Makan Staf / Karyawan', 'owner_draw' => 'Prive / Pengambilan Owner'])->default('sample_promo')->required(),
+                            Select::make('purpose')->label('Kategori')->options(['sample_promo' => 'Sample / Tester Promo', 'staff_meal' => 'Makan Staf / Karyawan', 'owner_draw' => 'Prive / Pengambilan Owner'])->default('sample_promo')->required(),
                             Select::make('bucket')->label('Ambil dari Stok')->options(['ready' => 'Siap Jual', 'opened' => 'Terbuka', 'usable' => 'Utuh / Segel'])->default('ready')->required(),
                             TextInput::make('quantity_pieces')->label('Jumlah (biji)')->numeric()->integer()->minValue(1)->default(1)->required(),
                             TextInput::make('recipient')->label('Penerima / Keterangan')->maxLength(160),
-                            TextInput::make('note')->label('Catatan')->default('Pengeluaran non-penjualan')->columnSpanFull(),
+                            TextInput::make('note')->label('Catatan')->default('Pengeluaran non-penjualan')->maxLength(1800)->required()->columnSpanFull(),
                         ]),
                     ])
                     ->action(function (array $record, array $data): void {
@@ -809,11 +801,13 @@ class StockControlPage extends Page implements HasTable
                                 'operation_id' => (string) Str::uuid(),
                                 'batch_id' => $record['id'],
                                 'expected_revision' => $record['stock_revision'],
-                                'kind' => (string) $data['kind'],
+                                'purpose' => (string) $data['purpose'],
                                 'bucket' => (string) $data['bucket'],
                                 'quantity_pieces' => (int) $data['quantity_pieces'],
-                                'recipient' => trim((string) ($data['recipient'] ?? '')) ?: null,
-                                'note' => trim((string) ($data['note'] ?? '')) ?: null,
+                                // The API keeps one note per release, so the recipient is recorded inside it.
+                                'note' => trim((string) ($data['recipient'] ?? '')) === ''
+                                    ? trim((string) $data['note'])
+                                    : 'Penerima: '.trim((string) $data['recipient']).' · '.trim((string) $data['note']),
                             ]);
                             Notification::make()->title('Pengeluaran non-penjualan berhasil dicatat & HPP dijurnal')->success()->send();
                             $this->loadStore();
@@ -830,7 +824,7 @@ class StockControlPage extends Page implements HasTable
                     ->modalSubmitActionLabel('Kirim Pengajuan')
                     ->schema([
                         Grid::make(['default' => 1, 'sm' => 2])->schema([
-                            Select::make('purpose')->label('Tujuan')->options(['stock_count' => 'Opname Fisik', 'waste' => 'Catat Rusak / Basi'])->required(),
+                            Select::make('purpose')->label('Tujuan')->options(['stocktake' => 'Opname Fisik','waste' => 'Catat Rusak / Basi'])->required(),
                             Select::make('bucket')->label('Bagian Stok')->options(['usable' => 'Utuh', 'opened' => 'Terbuka', 'ready' => 'Siap Jual'])->required(),
                             TextInput::make('counted_pieces')->label('Jumlah Hitungan Fisik (biji)')->numeric()->integer()->minValue(0)->required(),
                             TextInput::make('reason')->label('Alasan & Bukti')->required(),

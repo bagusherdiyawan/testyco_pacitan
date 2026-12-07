@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/paged_records.dart';
 import 'admin_form.dart';
 import 'admin_widgets.dart';
 
@@ -74,56 +75,92 @@ class _PreordersPageState extends State<PreordersPage> {
     return '${n < 0 ? '-Rp ' : 'Rp '}$buf';
   }
 
+  static const _methods = {
+    'cash': 'Tunai',
+    'bank_transfer': 'Transfer Bank',
+    'qris_manual': 'QRIS',
+  };
+
+  String get _base => 'organizations/${widget.organization}/preorders';
+
+  void _notice(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+
   Future<void> _createPreorder() async {
+    final stores = <String, String>{};
+    try {
+      for (final s in await PagedRecords(widget.api).load('stores')) {
+        if (s['organization_id'] == widget.organization &&
+            s['active'] != false) {
+          stores['${s['id']}'] = '${s['name']}';
+        }
+      }
+    } catch (e) {
+      if (mounted) _notice('Daftar toko gagal dimuat: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (stores.isEmpty) {
+      _notice('Belum ada toko aktif untuk pengambilan Pre-Order.');
+      return;
+    }
     if (await openForm(
       context,
       widget.api,
       'Buat Pre-Order / PO Acara',
-      'organizations/${widget.organization}/preorders',
+      _base,
       [
+        choiceField('store_id', 'Toko / Booth Pengambilan', stores),
         textField('customer_name', 'Nama Pemesan / Acara'),
         const AdminField('customer_phone', 'No. WhatsApp / HP', optional: true),
-        textField('pickup_at', 'Jadwal Ambil (YYYY-MM-DD HH:MM)'),
+        dateField('pickup_on', 'Tanggal Ambil / Kirim'),
         textField('item_name', 'Nama Paket / Menu Pesanan'),
         numberField('item_qty', 'Jumlah (Box / Pack)'),
         numberField('item_price', 'Harga Satuan (Rp)'),
         const AdminField(
-          'dp_amount',
+          'deposit_amount',
           'Nominal DP Awal (Rp, isi 0 jika belum DP)',
           kind: 'integer',
           optional: true,
         ),
-        choiceField('payment_method', 'Metode DP', const {
-          'cash': 'Tunai',
-          'bank_transfer': 'Transfer Bank',
-          'qris': 'QRIS',
-        }),
-        choiceField('cash_account', 'Masuk ke Kas', const {
-          'kas_besar': 'Kas Besar',
-          'kas_kecil': 'Kas Kecil',
-          'bank': 'Rekening Bank',
-        }),
+        choiceField('payment_method', 'Metode DP', _methods),
+        const AdminField(
+          'payment_reference',
+          'Referensi Bukti DP (opsional)',
+          optional: true,
+        ),
         const AdminField('note', 'Catatan Pesanan', optional: true),
       ],
-      (r) => r['data'] is Map && r['data']['id'] is String,
-      transform: (raw) => {
-        'customer_name': raw['customer_name'],
-        if (raw['customer_phone'] != null &&
-            '${raw['customer_phone']}'.trim().isNotEmpty)
-          'customer_phone': '${raw['customer_phone']}'.trim(),
-        'pickup_at': raw['pickup_at'],
-        'items': [
-          {
-            'name': raw['item_name'],
-            'qty': raw['item_qty'],
-            'unit_price': raw['item_price'],
-          },
-        ],
-        'dp_amount': raw['dp_amount'] ?? 0,
-        'payment_method': raw['payment_method'] ?? 'cash',
-        'cash_account': raw['cash_account'] ?? 'kas_besar',
-        if (raw['note'] != null && '${raw['note']}'.trim().isNotEmpty)
-          'note': '${raw['note']}'.trim(),
+      (r) =>
+          r['data'] is Map &&
+          r['data']['id'] is String &&
+          r['data']['organization_id'] == widget.organization,
+      transform: (raw) {
+        String? filled(String key) {
+          final value = '${raw[key] ?? ''}'.trim();
+          return value.isEmpty ? null : value;
+        }
+
+        return {
+          'store_id': raw['store_id'],
+          'customer_name': raw['customer_name'],
+          if (filled('customer_phone') != null)
+            'customer_phone': filled('customer_phone'),
+          'pickup_on': raw['pickup_on'],
+          'lines': [
+            {
+              'name': raw['item_name'],
+              'quantity': raw['item_qty'],
+              'unit_price': raw['item_price'],
+            },
+          ],
+          'deposit_amount': int.tryParse('${raw['deposit_amount']}') ?? 0,
+          'payment_method': raw['payment_method'],
+          if (filled('payment_reference') != null)
+            'payment_reference': filled('payment_reference'),
+          if (filled('note') != null) 'note': filled('note'),
+        };
       },
       contextText:
           'DP langsung dicatat sebagai Kewajiban DP Pelanggan di Arus Kas & Jurnal Akuntansi.',
@@ -137,25 +174,20 @@ class _PreordersPageState extends State<PreordersPage> {
       context,
       widget.api,
       'Bayar / Lunasi PO ${po['number'] ?? ''}',
-      'preorders/${po['id']}/payments',
+      '$_base/${po['id']}/payments',
       [
         numberField('amount', 'Nominal Pembayaran (Rp)'),
-        choiceField('payment_method', 'Metode', const {
-          'cash': 'Tunai',
-          'bank_transfer': 'Transfer Bank',
-          'qris': 'QRIS',
-        }),
-        choiceField('cash_account', 'Masuk ke Kas', const {
-          'kas_besar': 'Kas Besar',
-          'kas_kecil': 'Kas Kecil',
-          'bank': 'Rekening Bank',
-        }),
-        const AdminField('reference', 'Referensi Bukti (opsional)', optional: true),
+        choiceField('method', 'Metode', _methods),
+        const AdminField(
+          'reference',
+          'Referensi Bukti (opsional)',
+          optional: true,
+        ),
       ],
       (r) => r['data'] is Map && r['data']['id'] == po['id'],
       fixed: {'version': po['version'] ?? 1},
       contextText:
-          'Pemesan: ${po['customer_name']} · Sisa tagihan: ${_rp(po['remaining_amount'])}',
+          'Pemesan: ${po['customer_name']} · Sisa tagihan: ${_rp(po['outstanding_amount'])}',
     )) {
       reload();
     }
@@ -163,23 +195,17 @@ class _PreordersPageState extends State<PreordersPage> {
 
   Future<void> _markCompleted(Map<String, dynamic> po) async {
     try {
-      await widget.api.request('POST', 'preorders/${po['id']}/status', {
+      await widget.api.request('POST', '$_base/${po['id']}/status', {
         'operation_id': const Uuid().v4(),
         'version': po['version'] ?? 1,
         'status': 'completed',
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pre-Order ditandai selesai & pendapatan diakui.'),
-        ),
-      );
+      _notice('Pre-Order ditandai selesai & pendapatan diakui.');
       reload();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Gagal menyelesaikan PO: $e')));
+      _notice('Gagal menyelesaikan PO: $e');
     }
   }
 
@@ -254,16 +280,17 @@ class _PreordersPageState extends State<PreordersPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Ambil: ${raw['pickup_at'] ?? '-'} · Status: ${raw['status'] ?? '-'}',
+                            'Ambil: ${raw['pickup_on'] ?? '-'} · Status: ${raw['status'] ?? '-'}',
                           ),
                           Text(
-                            'Total: ${_rp(raw['total_amount'])} · Terbayar: ${_rp(raw['paid_amount'])} · Sisa: ${_rp(raw['remaining_amount'])}',
+                            'Total: ${_rp(raw['total_amount'])} · Terbayar: ${_rp(raw['paid_amount'])} · Sisa: ${_rp(raw['outstanding_amount'])}',
                           ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             children: [
-                              if ((raw['remaining_amount'] ?? 0) > 0 &&
+                              if ((raw['outstanding_amount'] ?? 0) > 0 &&
+                                  raw['status'] != 'completed' &&
                                   raw['status'] != 'cancelled')
                                 FilledButton.tonal(
                                   onPressed: () => _payPreorder(
@@ -271,7 +298,7 @@ class _PreordersPageState extends State<PreordersPage> {
                                   ),
                                   child: const Text('Terima DP / Pelunasan'),
                                 ),
-                              if ((raw['remaining_amount'] ?? 0) == 0 &&
+                              if ((raw['outstanding_amount'] ?? 0) == 0 &&
                                   raw['status'] != 'completed' &&
                                   raw['status'] != 'cancelled')
                                 FilledButton(

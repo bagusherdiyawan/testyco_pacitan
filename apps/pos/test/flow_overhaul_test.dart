@@ -305,11 +305,11 @@ void main() {
               'id': 'PO1',
               'number': 'PO-2026-0001',
               'customer_name': 'Ibu Rina (Ultah)',
-              'pickup_at': '2026-12-08 10:00',
+              'pickup_on': '2026-12-08',
               'total_amount': 320000,
               'paid_amount': 150000,
-              'remaining_amount': 170000,
-              'status': 'confirmed',
+              'outstanding_amount': 170000,
+              'status': 'deposit_paid',
               'version': 1,
             },
           ],
@@ -354,6 +354,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Ibu Rina (Ultah)'), findsOneWidget);
+    expect(find.textContaining('Ambil: 2026-12-08'), findsOneWidget);
+    expect(find.textContaining('Sisa: Rp 170.000'), findsOneWidget);
+    expect(find.text('Terima DP / Pelunasan'), findsOneWidget);
+    expect(find.text('Tandai Selesai'), findsNothing);
     expect(find.text('ED ≤7 Hari (1)'), findsOneWidget);
     await tester.tap(find.text('ED ≤7 Hari (1)'));
     await tester.pumpAndSettle();
@@ -372,6 +376,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     final calls = <String>[];
+    final bodies = <String, Map<String, dynamic>>{};
     final api = _FlowApi((method, path, body) async {
       if (method == 'GET' && path.endsWith('/control-context')) {
         return {
@@ -412,6 +417,7 @@ void main() {
         return {'data': [], 'current_page': 1, 'next_page_url': null};
       }
       calls.add(path);
+      bodies[path] = Map<String, dynamic>.from(body!);
       return {'data': {'id': 'OK1'}};
     });
 
@@ -443,6 +449,176 @@ void main() {
 
     expect(calls, contains('stores/ST1/inventory/releases'));
     expect(calls, contains('stores/ST1/utilities'));
+    // Exact field names the API validates.
+    expect(
+      bodies['stores/ST1/inventory/releases']!.keys,
+      unorderedEquals([
+        'operation_id',
+        'batch_id',
+        'expected_revision',
+        'purpose',
+        'bucket',
+        'quantity_pieces',
+        'note',
+      ]),
+    );
+    expect(bodies['stores/ST1/inventory/releases']!['purpose'], 'sample_promo');
+    final utility = bodies['stores/ST1/utilities']!;
+    expect(utility['utility_type'], 'lpg');
+    expect(utility['quantity_label'], '1 tabung');
+    expect(utility['cost_amount'], 22000);
+    expect(utility.containsKey('kind'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('PreordersPage pays and completes under the organization path', (
+    tester,
+  ) async {
+    final posts = <String>[];
+    var outstanding = 170000;
+    final api = _FlowApi((method, path, body) async {
+      if (method == 'POST') {
+        posts.add(path);
+        return {'data': {'id': 'PO1'}};
+      }
+      if (path.endsWith('/preorders')) {
+        return {
+          'data': [
+            {
+              'id': 'PO1',
+              'number': 'PO-1',
+              'customer_name': 'Ibu Rina',
+              'pickup_on': '2026-12-08',
+              'total_amount': 320000,
+              'paid_amount': 320000 - outstanding,
+              'outstanding_amount': outstanding,
+              'status': outstanding == 0 ? 'paid' : 'deposit_paid',
+              'version': 2,
+            },
+          ],
+        };
+      }
+      return {'data': []};
+    });
+    outstanding = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PreordersPage(api: api, organization: 'ORG1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tandai Selesai'));
+    await tester.pumpAndSettle();
+    expect(posts, ['organizations/ORG1/preorders/PO1/status']);
+  });
+
+  testWidgets('PreordersPage creates and takes payment with the API fields', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final posts = <String, Map<String, dynamic>>{};
+    final api = _FlowApi((method, path, body) async {
+      if (method == 'POST') {
+        posts[path] = Map<String, dynamic>.from(body!);
+        return {
+          'data': {'id': 'PO1', 'organization_id': 'ORG1'},
+        };
+      }
+      if (path.startsWith('stores')) {
+        return {
+          'data': [
+            {'id': 'ST1', 'name': 'Booth Pacitan', 'organization_id': 'ORG1'},
+            {'id': 'ST9', 'name': 'Booth Lain', 'organization_id': 'ORG9'},
+          ],
+          'last_page': 1,
+        };
+      }
+      if (path.endsWith('/preorders')) {
+        return {
+          'data': [
+            {
+              'id': 'PO1',
+              'number': 'PO-1',
+              'customer_name': 'Ibu Rina',
+              'pickup_on': '2026-12-08',
+              'total_amount': 320000,
+              'paid_amount': 0,
+              'outstanding_amount': 320000,
+              'status': 'open',
+              'version': 3,
+            },
+          ],
+        };
+      }
+      return {'data': []};
+    });
+    api.acceptLogin({
+      'token': 'T',
+      'user': {'id': 1, 'name': 'Admin'},
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PreordersPage(api: api, organization: 'ORG1'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> fill(String label, String value) => tester.enterText(
+      find.widgetWithText(TextFormField, label),
+      value,
+    );
+    Future<void> choose(String label, String option) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> send() async {
+      await tester.tap(find.text('Tinjau sebelum mengirim'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Konfirmasi dan kirim'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const Key('preorders-add-btn')));
+    await tester.pumpAndSettle();
+    await choose('Toko / Booth Pengambilan', 'Booth Pacitan');
+    expect(find.text('Booth Lain'), findsNothing);
+    await fill('Nama Pemesan / Acara', 'Ibu Sari');
+    await fill('Tanggal Ambil / Kirim (YYYY-MM-DD)', '2026-12-10');
+    await fill('Nama Paket / Menu Pesanan', 'Box 16');
+    await fill('Jumlah (Box / Pack)', '2');
+    await fill('Harga Satuan (Rp)', '50000');
+    await choose('Metode DP', 'QRIS');
+    await send();
+
+    final created = posts['organizations/ORG1/preorders']!;
+    expect(created.remove('operation_id'), isA<String>());
+    expect(created, {
+      'store_id': 'ST1',
+      'customer_name': 'Ibu Sari',
+      'pickup_on': '2026-12-10',
+      'lines': [
+        {'name': 'Box 16', 'quantity': 2, 'unit_price': 50000},
+      ],
+      'deposit_amount': 0,
+      'payment_method': 'qris_manual',
+    });
+
+    await tester.tap(find.text('Terima DP / Pelunasan'));
+    await tester.pumpAndSettle();
+    await fill('Nominal Pembayaran (Rp)', '100000');
+    await choose('Metode', 'Tunai');
+    await send();
+
+    final paid = posts['organizations/ORG1/preorders/PO1/payments']!;
+    expect(paid['version'], 3);
+    expect(paid['amount'], 100000);
+    expect(paid['method'], 'cash');
     expect(tester.takeException(), isNull);
   });
 }

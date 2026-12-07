@@ -340,6 +340,17 @@ class ComprehensiveFnbFeaturesTest extends TestCase
         $this->assertSame('deposit_paid', $po['status']);
         $this->assertSame(300000, $po['outstanding_amount']);
 
+        // A free bonus item (price 0) is a valid line.
+        $bonus = $this->actingAs($cashier)->postJson("/api/v1/organizations/{$org->id}/preorders", [
+            'operation_id' => (string) Str::uuid(),
+            'store_id' => $boothA->id,
+            'customer_name' => 'Pak Bonus',
+            'pickup_on' => now('Asia/Jakarta')->addDays(2)->format('Y-m-d'),
+            'lines' => [['name' => 'Box', 'quantity' => 2, 'unit_price' => 50000], ['name' => 'Saus Bonus', 'quantity' => 3, 'unit_price' => 0]],
+        ])->assertCreated()->json('data');
+        $this->assertSame(100000, $bonus['total_amount']);
+        $this->assertSame(0, $bonus['lines'][1]['line_total']);
+
         // Cannot complete before fully paid!
         $this->actingAs($cashier)->postJson("/api/v1/organizations/{$org->id}/preorders/{$po['id']}/status", [
             'operation_id' => (string) Str::uuid(),

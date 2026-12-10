@@ -73,6 +73,7 @@ class StockLedgerPage extends Page implements HasTable
 
     public const SOURCES = [
         'warehouse_intake' => 'Penerimaan Gudang',
+        'partner_opening' => 'Stok Awal Mitra',
         'shipment_dispatch' => 'Pengiriman Pesanan',
         'shipment_receipt' => 'Penerimaan Pesanan',
         'stock_open' => 'Buka Kemasan',

@@ -10,6 +10,7 @@ const stockSourceLabels = {
   'sale_refund': 'Refund POS ke karantina',
   'return_receipt': 'Terima retur',
   'warehouse_intake': 'Penerimaan awal gudang',
+  'partner_opening': 'Stok awal mitra',
   'replacement_dispatch': 'Kirim pengganti',
   'replacement_receipt': 'Terima pengganti',
   'shipment_dispatch': 'Pengiriman',

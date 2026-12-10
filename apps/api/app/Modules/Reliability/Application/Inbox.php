@@ -33,10 +33,23 @@ final class Inbox
         if (! $org) {
             return;
         }$roles = ['owner', 'admin', 'partner_lead'];
-        $titles = ['commercial.proposed' => 'Usulan perjanjian otomatis perlu persetujuan', 'commercial.accept' => 'Perjanjian otomatis disetujui', 'commercial.payment_verified' => 'Pembayaran penyelesaian terverifikasi', 'order.created' => 'Pengajuan pesanan perlu ditinjau', 'order.approve' => 'Pesanan telah disetujui', 'order.reject' => 'Pesanan ditolak', 'shipment.dispatched' => 'Kiriman perlu diperiksa penerima', 'shipment.received' => 'Penerimaan kiriman dicatat', 'billing.invoice_proposed' => 'Usulan tagihan perlu ditinjau', 'billing.credit_proposed' => 'Usulan kredit perlu ditinjau', 'billing.payment_verified' => 'Pembayaran terverifikasi dicatat', 'stock_count.created' => 'Pengajuan hitung/susut perlu ditinjau', 'asset.placement_proposed' => 'Usulan serah terima aset perlu ditinjau', 'asset.incident_reported' => 'Insiden aset perlu ditindaklanjuti', 'food.recalled' => 'Recall batch aktif: periksa stok', 'food.sop_approved' => 'SOP stok diperbarui'];
+        $titles = ['commercial.proposed' => 'Usulan perjanjian otomatis perlu persetujuan', 'commercial.accept' => 'Perjanjian otomatis disetujui', 'commercial.payment_verified' => 'Pembayaran penyelesaian terverifikasi', 'order.created' => 'Pengajuan pesanan perlu ditinjau', 'order.approve' => 'Pesanan telah disetujui', 'order.reject' => 'Pesanan ditolak', 'shipment.dispatched' => 'Kiriman perlu diperiksa penerima', 'shipment.received' => 'Penerimaan kiriman dicatat', 'billing.invoice_proposed' => 'Usulan tagihan perlu ditinjau', 'billing.credit_proposed' => 'Usulan kredit perlu ditinjau', 'billing.payment_verified' => 'Pembayaran terverifikasi dicatat', 'stock_count.created' => 'Pengajuan hitung/susut perlu ditinjau', 'asset.placement_proposed' => 'Usulan serah terima aset perlu ditinjau', 'asset.incident_reported' => 'Insiden aset perlu ditindaklanjuti', 'partner_opening.created' => 'Stok awal mitra perlu ditinjau', 'partner_opening.approved' => 'Stok awal disetujui pusat', 'partner_opening.rejected' => 'Stok awal ditolak pusat', 'food.recalled' => 'Recall batch aktif: periksa stok', 'food.sop_approved' => 'SOP stok diperbarui'];
         if (! isset($titles[$action])) {
             return;
-        }$store = null;
+        }
+        if (str_starts_with($action, 'partner_opening.')) {
+            // The center decides, so a new proposal goes to center administrators and the outcome back to the partner.
+            if ($action === 'partner_opening.created') {
+                foreach (DB::table('organizations')->where('type', 'center')->where('active', true)->pluck('id') as $center) {
+                    $this->emit('audit:'.$id.':'.$center, $center, null, $action, $titles[$action], '/app/partner-openings', ['owner', 'admin']);
+                }
+            } else {
+                $this->emit('audit:'.$id, $org, $after['store_id'] ?? null, $action, $titles[$action], '/app/partner-openings', ['partner_lead']);
+            }
+
+            return;
+        }
+        $store = null;
         $path = '/app/organizations/'.$org;
         if (str_starts_with($action, 'order.')) {
             $order = SupplyOrder::find($subject);

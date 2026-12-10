@@ -100,6 +100,9 @@ class InboxPage extends Page implements HasTable
         if (preg_match('~^/app/organizations/([A-Za-z0-9_-]+)/commercial-agreements~', $localPath, $m)) {
             return GovernanceHubPage::getUrl(['organization' => $m[1], 'tab' => 'commercial']);
         }
+        if (preg_match('~^/app/partner-openings~', $localPath)) {
+            return PartnerOpeningsPage::getUrl();
+        }
         if (preg_match('~^/app/assets/~', $localPath)) {
             return GovernanceHubPage::getUrl(['tab' => 'assets']);
         }

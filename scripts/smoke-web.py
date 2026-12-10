@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGE = 'testyco-php:local'
 NAME = 'testyco-smoke-' + uuid.uuid4().hex[:10]
 PASSWORD = secrets.token_urlsafe(24) + 'Aa7'
-PAGES = ['dashboard', 'account', 'stores', 'store-operations', 'stock-control', 'pos', 'preorders', 'stock-ledger',
+PAGES = ['dashboard', 'account', 'stores', 'store-operations', 'partner-openings', 'stock-control', 'pos', 'preorders', 'stock-ledger',
          'batch-expiry', 'receipts', 'stock-minimums', 'consumables', 'erp', 'orders', 'catalog', 'retail-frozen',
          'vouchers', 'reports', 'expenses', 'accounting', 'organizations', 'team', 'inbox', 'governance', 'audit']
 created = []
@@ -169,10 +169,20 @@ Illuminate\\Support\\Facades\\DB::table('organization_user')->insert(['organizat
             api(base, 'POST', f'shipments/{sent["shipment"]["id"]}/receive', receipt, lead)
 
         def stock():
-            return api(base, 'GET', f'stores/{store}/inventory/batches', token=lead)['data'][0]
+            rows = api(base, 'GET', f'stores/{store}/inventory/batches', token=lead)['data']
+            return next(b for b in rows if b['batch_code'] == 'SMOKE-BATCH')
 
         current = stock()
         assert current['usable_pieces'] == 144 and current['quarantined_pieces'] == 16
+
+        # Partner opening stock: proposed by the lead, credited only after the center approves.
+        held = {'product_id': local, 'batch_code': 'SMOKE-OPENING', 'expires_on': '2030-02-01', 'quantity_packs': 2, 'note': 'Already in the freezer'}
+        proposal = api(base, 'POST', f'stores/{store}/partner-stock-openings', op(**held), lead, 201)['data']
+        api(base, 'POST', f'partner-stock-openings/{proposal["id"]}/approve', op(version=1), lead, 403)
+        assert len(api(base, 'GET', f'stores/{store}/inventory/batches', token=lead)['data']) == 1
+        api(base, 'POST', f'partner-stock-openings/{proposal["id"]}/approve', op(version=1), owner)
+        opening = next(b for b in api(base, 'GET', f'stores/{store}/inventory/batches', token=lead)['data'] if b['batch_code'] == 'SMOKE-OPENING')
+        assert opening['usable_pieces'] == 16
         api(base, 'GET', f'stores/{store}/inventory/ledger', token=cashier, expected=403)
 
         # Kitchen: open a pack, cook with one real loss.
@@ -235,7 +245,7 @@ Illuminate\\Support\\Facades\\DB::table('organization_user')->insert(['organizat
                     assert status == 200 and not alerts and needle in html, f'/{path}: status {status}, alerts {alerts}, missing {needle}'
         # Only these pages may show a notice, and only because the role lacks permission.
         restricted = {'owner': set(), 'lead': {'erp'},
-                      'cashier': {'stock-ledger', 'erp', 'catalog', 'retail-frozen', 'vouchers', 'reports', 'expenses', 'accounting', 'team', 'governance', 'audit'}}
+                      'cashier': {'partner-openings', 'stock-ledger', 'erp', 'catalog', 'retail-frozen', 'vouchers', 'reports', 'expenses', 'accounting', 'team', 'governance', 'audit'}}
         for role, pages in results.items():
             assert all(status == 200 for status, _ in pages.values()), f'{role}: non-200 page'
             noisy = {name for name, (_, alerts) in pages.items() if alerts}

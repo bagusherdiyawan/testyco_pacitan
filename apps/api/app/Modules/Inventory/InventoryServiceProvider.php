@@ -8,6 +8,7 @@ use App\Modules\Identity\Presentation\ActiveUser;
 use App\Modules\Inventory\Application\FoodSafety;
 use App\Modules\Inventory\Presentation\InventoryController;
 use App\Modules\Inventory\Presentation\LedgerExportController;
+use App\Modules\Inventory\Presentation\PartnerStockOpeningController;
 use App\Modules\Inventory\Presentation\StockControlController;
 use App\Modules\Inventory\Presentation\StockMinimumController;
 use Illuminate\Support\Facades\Route;
@@ -58,6 +59,9 @@ final class InventoryServiceProvider extends ServiceProvider
             Route::get('stores/{store}/inventory/intake-products', [InventoryController::class, 'intakeProducts']);
             Route::post('stores/{store}/inventory/intakes/preview', [InventoryController::class, 'previewIntake']);
             Route::post('stores/{store}/inventory/intakes', [InventoryController::class, 'intake']);
+            Route::get('partner-stock-openings', [PartnerStockOpeningController::class, 'index']);
+            Route::post('stores/{store}/partner-stock-openings', [PartnerStockOpeningController::class, 'propose']);
+            Route::post('partner-stock-openings/{opening}/{action}', [PartnerStockOpeningController::class, 'decide'])->where('action', 'approve|reject|cancel');
         });
     }
 }
